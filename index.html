@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f2e9">
+  <meta name="theme-color" content="#f4ede0">
   <meta name="description" content="Редактор приходских афиш для ВКонтакте и MAX">
   <title>Оленинский приход — редактор афиш</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -13,8 +13,12 @@
 <body>
   <main class="workspace">
     <header class="page-header">
-      <h1>Оленинский приход</h1>
-      <p>Редактор афиш для ВКонтакте и MAX</p>
+      <img id="parish-logo" src="assets/parish-logo.png" width="82" height="82"
+        alt="Логотип прихода">
+      <div>
+        <h1>Оленинский приход</h1>
+        <p>Редактор афиш для ВКонтакте и MAX</p>
+      </div>
     </header>
 
     <div class="editor">
@@ -40,7 +44,7 @@
             <textarea id="schedule" name="schedule" rows="6" maxlength="1600"
               placeholder="Введите дату, время и название службы"
               aria-describedby="schedule-hint" required></textarea>
-            <p class="hint" id="schedule-hint">Указывайте каждую службу с новой строки.</p>
+            <p class="hint" id="schedule-hint">Каждую службу указывайте с новой строки. Например, 7 января, 09:00 — Литургия.</p>
           </div>
 
           <div class="export">
@@ -59,7 +63,7 @@
           aria-label="Предпросмотр афиши">
           Ваш браузер не поддерживает встроенный предпросмотр афиши.
         </canvas>
-        <p id="preview-error" class="preview-error" hidden>Текст не помещается на афише. Сократите заголовок или расписание.</p>
+        <p id="preview-error" class="preview-error" role="status" hidden></p>
         <noscript><p class="preview-error">Для предпросмотра и скачивания PNG включите JavaScript.</p></noscript>
       </section>
     </div>

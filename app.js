@@ -4,6 +4,8 @@ const form = document.querySelector("#poster-form");
 const temple = document.querySelector("#temple");
 const titleField = document.querySelector("#poster-title");
 const scheduleField = document.querySelector("#schedule");
+const logo = document.querySelector("#parish-logo");
+const canvasLogo = location.protocol === "file:" ? new Image() : logo;
 const poster = document.querySelector("#poster");
 const downloadButton = document.querySelector("#download");
 const exportStatus = document.querySelector("#export-status");
@@ -11,115 +13,238 @@ const previewError = document.querySelector("#preview-error");
 const context = poster.getContext("2d");
 
 const designSize = 1080;
-const textWidth = 848;
+const textWidth = 872;
+const columnGap = 48;
+const contentTop = 272;
+const contentHeight = 724;
 const serif = 'Georgia, "Times New Roman", serif';
-const sans = 'system-ui, sans-serif';
 const graphemes = new Intl.Segmenter("ru", { granularity: "grapheme" });
+const month = String.raw`января|янв\.?|февраля|фев\.?|марта|мар\.?|апреля|апр\.?|мая|июня|июн\.?|июля|июл\.?|августа|авг\.?|сентября|сент\.?|октября|окт\.?|ноября|нояб?\.?|декабря|дек\.?`;
+const day = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
+const calendarDate = String.raw`${day}(?:[./-](?:0?[1-9]|1[0-2])(?:[./-](?:\d{4}|\d{2}))?|\s+(?:${month})(?:\s+\d{4})?)`;
+const clockTime = String.raw`(?:[01]?\d|2[0-3]):[0-5]\d`;
+const dateOrTime = new RegExp(
+  String.raw`(?<![\p{L}\d])(${calendarDate}|${clockTime}(?:\s*[-–—]\s*${clockTime})?)(?![\p{L}\d])`,
+  "giu"
+);
 let canDownload = false;
 let exporting = false;
+let logoFailed = false;
 
-function wrapText(text) {
-  return text.split("\n").flatMap((paragraph) => {
-    const lines = [];
-    let line = "";
+function splitWords(text, highlightDates) {
+  const fragments = highlightDates ? text.split(dateOrTime) : [text];
+  const words = [];
+  let word = [];
 
-    for (const word of paragraph.trim().split(/\s+/u)) {
-      const candidate = line ? `${line} ${word}` : word;
-      if (context.measureText(candidate).width <= textWidth) {
-        line = candidate;
-        continue;
-      }
-
-      if (line) lines.push(line);
-      line = "";
-      // Переносим длинное слово по символам, если оно шире афиши.
-      for (const { segment } of graphemes.segment(word)) {
-        const next = line + segment;
-        if (line && context.measureText(next).width > textWidth) {
-          lines.push(line);
-          line = segment;
-        } else {
-          line = next;
-        }
+  fragments.forEach((fragment, index) => {
+    if (index % 2 === 1) {
+      // Берём дату или диапазон времени целиком, чтобы перенос не разделял их.
+      word.push({ text: fragment, accent: true });
+      return;
+    }
+    for (const token of fragment.match(/\s+|\S+/gu) || []) {
+      if (/^\s/u.test(token)) {
+        if (word.length) words.push(word);
+        word = [];
+      } else {
+        word.push({ text: token, accent: false });
       }
     }
-
-    return [...lines, line];
   });
+
+  if (word.length) words.push(word);
+  return words;
+}
+
+function wrapWords(words, fonts, maxWidth) {
+  const spaceWidth = measure({ text: " ", accent: false }).width;
+  const lines = [];
+  let line = [];
+  let width = 0;
+
+  function measure(run) {
+    context.font = run.accent ? fonts.bold : fonts.normal;
+    return { ...run, width: context.measureText(run.text).width };
+  }
+
+  function breakLine() {
+    lines.push({ runs: line, width });
+    line = [];
+    width = 0;
+  }
+
+  for (const word of words) {
+    const runs = word.map(measure);
+    const wordWidth = runs.reduce((total, run) => total + run.width, 0);
+    if (line.length && width + spaceWidth + wordWidth > maxWidth) breakLine();
+
+    if (wordWidth > maxWidth) {
+      for (const run of runs) {
+        for (const { segment } of graphemes.segment(run.text)) {
+          const character = measure({ text: segment, accent: run.accent });
+          if (width + character.width > maxWidth && line.length) breakLine();
+          line.push(character);
+          width += character.width;
+        }
+      }
+      continue;
+    }
+
+    if (line.length) {
+      line.push({ text: " ", width: spaceWidth, accent: false });
+      width += spaceWidth;
+    }
+    line.push(...runs);
+    width += wordWidth;
+  }
+  breakLine();
+  return lines;
+}
+
+function makeScheduleColumn(entries, fonts, maxWidth, spacing) {
+  let height = 0;
+  let width = 0;
+  const rows = entries.map((words) => {
+    const lines = words.length ? wrapWords(words, fonts, maxWidth) : [];
+    const rowHeight = lines.length ? lines.length * spacing + spacing * 0.17 : spacing * 0.52;
+    width = Math.max(width, ...lines.map((line) => line.width));
+    height += rowHeight;
+    return { lines, height: rowHeight };
+  });
+  return { rows, height, width };
+}
+
+function splitColumns(rows, totalHeight) {
+  let split = 1;
+  let firstHeight = rows[0].height;
+  while (split < rows.length - 1) {
+    const nextHeight = firstHeight + rows[split].height;
+    if (nextHeight + firstHeight >= totalHeight) break;
+    firstHeight = nextHeight;
+    split++;
+  }
+  return {
+    height: Math.max(firstHeight, totalHeight - firstHeight),
+    left: rows.slice(0, split),
+    right: rows.slice(split)
+  };
 }
 
 function fitLayout(title, schedule) {
-  for (let step = 0; step <= 10; step++) {
-    const titleSize = 86 - step * 4;
-    const scheduleSize = 45 - step * 1.8;
-    const titleFont = `bold ${titleSize}px ${serif}`;
-    const scheduleFont = `${scheduleSize}px ${serif}`;
-    const titleSpacing = titleSize * 1.16;
-    const scheduleSpacing = scheduleSize * 1.36;
+  const titleWords = splitWords(title, false);
+  const titleFonts = {};
+  let titleLines;
+  let titleSpacing;
 
-    context.font = titleFont;
-    const titleLines = wrapText(title);
-    context.font = scheduleFont;
-    const scheduleLines = wrapText(schedule);
-    const height = titleLines.length * titleSpacing
-      + 92 + scheduleLines.length * scheduleSpacing;
-
-    if (height <= 698) {
-      return { titleLines, scheduleLines, titleFont, scheduleFont, titleSpacing, scheduleSpacing, height };
-    }
+  for (let size = 62; size >= 38; size -= 4) {
+    titleFonts.normal = `bold ${size}px ${serif}`;
+    titleLines = wrapWords(titleWords, titleFonts, textWidth);
+    titleSpacing = size * 1.16;
+    if (titleLines.length <= 2) break;
   }
 
+  const gap = 62;
+  const titleHeight = titleLines.length * titleSpacing;
+  const maxScheduleHeight = contentHeight - titleHeight - gap;
+  const entries = schedule.replace(/\n(?:[^\S\n]*\n)+/gu, "\n\n")
+    .split("\n")
+    .map((paragraph) => splitWords(paragraph, true));
+
+  for (let size = 42; size >= 18; size -= 2) {
+    const fonts = { normal: `${size}px ${serif}`, bold: `bold ${size}px ${serif}` };
+    const spacing = size * 1.25;
+    const column = makeScheduleColumn(entries, fonts, textWidth, spacing);
+    const layout = { titleLines, titleFonts, titleSpacing, titleHeight, gap, fonts, spacing };
+
+    if (column.height <= maxScheduleHeight) {
+      return { ...layout, scheduleHeight: column.height,
+        columns: [{ rows: column.rows, x: (designSize - column.width) / 2 }] };
+    }
+
+    if (size <= 34 && entries.length > 1) {
+      const columnWidth = (textWidth - columnGap) / 2;
+      const narrow = makeScheduleColumn(entries, fonts, columnWidth, spacing);
+      const columns = splitColumns(narrow.rows, narrow.height);
+      if (columns.height <= maxScheduleHeight) {
+        const left = (designSize - textWidth) / 2;
+        return { ...layout, scheduleHeight: columns.height, columns: [
+          { rows: columns.left, x: left },
+          { rows: columns.right, x: left + columnWidth + columnGap }
+        ] };
+      }
+    }
+  }
   return null;
 }
 
-function drawLines(lines, font, color, y, spacing) {
-  context.font = font;
-  context.fillStyle = color;
-  for (const line of lines) {
-    context.fillText(line, designSize / 2, y + spacing / 2);
-    y += spacing;
+function drawLine(line, fonts, x, y) {
+  for (const run of line.runs) {
+    context.font = run.accent ? fonts.bold : fonts.normal;
+    context.fillStyle = run.accent ? "#78552e" : "#34291e";
+    context.fillText(run.text, x, y);
+    x += run.width;
   }
-  return y;
 }
 
 function renderPoster() {
   const title = titleField.value.trim();
   const schedule = scheduleField.value.trim();
   const templeName = temple.selectedOptions[0].textContent;
+  const logoReady = canvasLogo.complete && canvasLogo.naturalWidth > 0;
   const scale = poster.width / designSize;
 
   context.setTransform(scale, 0, 0, scale, 0, 0);
-  context.fillStyle = "#f6f0e2";
+  context.fillStyle = "#f7efdf";
   context.fillRect(0, 0, designSize, designSize);
-  context.strokeStyle = "#b49a67";
+  context.strokeStyle = "#bfa57b";
   context.lineWidth = 2;
-  context.strokeRect(48, 48, 984, 984);
-  context.textAlign = "center";
+  context.strokeRect(42, 42, 996, 996);
   context.textBaseline = "middle";
 
-  drawLines(["Оленинский приход"], `26px ${sans}`, "#6b5228", 89, 36);
-  drawLines([templeName], `32px ${serif}`, "#433427", 134, 40);
+  if (logoReady) context.drawImage(canvasLogo, 466, 67, 148, 148);
+  context.textAlign = "center";
+  context.font = `30px ${serif}`;
+  context.fillStyle = "#78552e";
+  context.fillText(templeName, designSize / 2, 247);
 
   const layout = fitLayout(title || "Расписание богослужений",
     schedule || "Здесь появится ваше расписание");
 
   if (layout) {
-    const top = 200 + (758 - layout.height) / 2;
-    const titleEnd = drawLines(layout.titleLines, layout.titleFont, "#30261e",
-      top, layout.titleSpacing);
-    context.fillStyle = "#b49a67";
-    context.fillRect(502, titleEnd + 45, 76, 2);
-    drawLines(layout.scheduleLines, layout.scheduleFont, "#433427",
-      titleEnd + 92, layout.scheduleSpacing);
+    context.textAlign = "left";
+    const top = contentTop + (contentHeight - layout.titleHeight - layout.gap - layout.scheduleHeight) / 3;
+    layout.titleLines.forEach((line, index) => {
+      drawLine(line, layout.titleFonts, (designSize - line.width) / 2,
+        top + (index + 0.5) * layout.titleSpacing);
+    });
+    const titleEnd = top + layout.titleHeight;
+    context.fillStyle = "#bfa57b";
+    context.fillRect(498, titleEnd + layout.gap / 2 - 1, 84, 2);
+
+    for (const column of layout.columns) {
+      let y = titleEnd + layout.gap;
+      for (const row of column.rows) {
+        row.lines.forEach((line, index) => {
+          drawLine(line, layout.fonts, column.x, y + (index + 0.5) * layout.spacing);
+        });
+        y += row.height;
+      }
+    }
   } else {
-    drawLines(["Текст не помещается на афише."], `36px ${serif}`, "#8a3525", 510, 60);
+    context.font = `36px ${serif}`;
+    context.fillStyle = "#8a3525";
+    context.fillText("Текст не помещается на афише.", designSize / 2, 540);
   }
 
-  previewError.hidden = Boolean(layout);
+  const error = !layout ? "Текст слишком длинный для одной афиши. Разделите расписание на несколько публикаций."
+    : logoFailed ? "Не удалось загрузить логотип. Проверьте папку assets и обновите страницу."
+    : "";
+  previewError.hidden = !error;
+  if (previewError.textContent !== error) previewError.textContent = error;
   poster.setAttribute("aria-label", layout
     ? ["Афиша", "Оленинский приход", templeName, title, schedule].filter(Boolean).join(". ")
     : "Предпросмотр афиши. Текст не помещается.");
-  canDownload = Boolean(layout && title && schedule);
+  canDownload = Boolean(layout && logoReady && title && schedule);
   downloadButton.disabled = !canDownload || exporting;
   exportStatus.textContent = title && schedule ? "" : "Заполните заголовок и расписание, чтобы скачать афишу.";
 }
@@ -132,7 +257,7 @@ function downloadPoster(event) {
   downloadButton.disabled = true;
   const filename = `afisha-${temple.value}.png`;
 
-  poster.toBlob((blob) => {
+  function saveFile(blob) {
     exporting = false;
     downloadButton.disabled = !canDownload;
 
@@ -150,12 +275,44 @@ function downloadPoster(event) {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 30000);
     exportStatus.textContent = "PNG передан браузеру для скачивания.";
-  }, "image/png");
+  }
+
+  try {
+    poster.toBlob(saveFile, "image/png");
+  } catch (error) {
+    console.error("Canvas не удалось сохранить в PNG.", error);
+    saveFile(null);
+  }
+}
+
+function handleLogoError() {
+  logoFailed = true;
+  renderPoster();
+}
+
+function loadLocalLogo() {
+  // При file:// отдельная картинка может блокировать экспорт Canvas.
+  // Для Canvas загружаем те же байты логотипа в виде data URL.
+  const source = document.createElement("script");
+  source.src = "./assets/parish-logo-file.js";
+  source.addEventListener("load", () => {
+    const dataUrl = window.parishLogoDataUrl;
+    delete window.parishLogoDataUrl;
+    source.remove();
+    if (dataUrl) canvasLogo.src = dataUrl;
+    else handleLogoError();
+  }, { once: true });
+  source.addEventListener("error", handleLogoError, { once: true });
+  document.head.append(source);
 }
 
 if (context) {
+  canvasLogo.addEventListener("load", renderPoster);
+  canvasLogo.addEventListener("error", handleLogoError);
   form.addEventListener("input", renderPoster);
   form.addEventListener("submit", downloadPoster);
+  if (canvasLogo !== logo) loadLocalLogo();
+  else logoFailed = logo.complete && logo.naturalWidth === 0;
   renderPoster();
 } else {
   exportStatus.textContent = "Этот браузер не поддерживает создание афиш.";
