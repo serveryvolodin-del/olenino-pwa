@@ -1,13 +1,14 @@
 "use strict";
 
 const cachePrefix = `olenino-pwa:${self.registration.scope}`;
-const cacheName = `${cachePrefix}v2`;
-const shell = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest",
-  "./assets/parish-logo.png"];
+const cacheName = `${cachePrefix}v4`;
+const shell = ["./", "./index.html", "./styles.css", "./app.js?v=4", "./manifest.webmanifest",
+  "./assets/parish-logo.png", "./assets/olenino-cover.png", "./assets/molodoy-tud.png"];
 const shellUrls = new Set(shell.map((path) => new URL(path, self.registration.scope).href));
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(shell)));
+  event.waitUntil(caches.open(cacheName).then((cache) =>
+    cache.addAll(shell.map((path) => new Request(path, { cache: "reload" })))));
 });
 
 self.addEventListener("activate", (event) => {
@@ -21,7 +22,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  url.search = "";
+  if (!shellUrls.has(url.href)) url.search = "";
   if (event.request.method !== "GET" || !shellUrls.has(url.href)) return;
 
   event.respondWith((async () => {

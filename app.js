@@ -4,8 +4,6 @@ const form = document.querySelector("#poster-form");
 const temple = document.querySelector("#temple");
 const titleField = document.querySelector("#poster-title");
 const scheduleField = document.querySelector("#schedule");
-const logo = document.querySelector("#parish-logo");
-const canvasLogo = location.protocol === "file:" ? new Image() : logo;
 const poster = document.querySelector("#poster");
 const downloadButton = document.querySelector("#download");
 const exportStatus = document.querySelector("#export-status");
@@ -15,8 +13,10 @@ const context = poster.getContext("2d");
 const designSize = 1080;
 const textWidth = 872;
 const columnGap = 48;
-const contentTop = 272;
-const contentHeight = 724;
+const artworkByTemple = {
+  olenino: { path: "assets/olenino-cover.png", image: new Image() },
+  "molodoy-tud": { path: "assets/molodoy-tud.png", image: new Image() }
+};
 const serif = 'Georgia, "Times New Roman", serif';
 const graphemes = new Intl.Segmenter("ru", { granularity: "grapheme" });
 const month = String.raw`января|янв\.?|февраля|фев\.?|марта|мар\.?|апреля|апр\.?|мая|июня|июн\.?|июля|июл\.?|августа|авг\.?|сентября|сент\.?|октября|окт\.?|ноября|нояб?\.?|декабря|дек\.?`;
@@ -29,7 +29,6 @@ const dateOrTime = new RegExp(
 );
 let canDownload = false;
 let exporting = false;
-let logoFailed = false;
 
 function splitWords(text, highlightDates) {
   const fragments = highlightDates ? text.split(dateOrTime) : [text];
@@ -130,7 +129,7 @@ function splitColumns(rows, totalHeight) {
   };
 }
 
-function fitLayout(title, schedule) {
+function fitLayout(title, schedule, contentHeight, gap) {
   const titleWords = splitWords(title, false);
   const titleFonts = {};
   let titleLines;
@@ -143,7 +142,6 @@ function fitLayout(title, schedule) {
     if (titleLines.length <= 2) break;
   }
 
-  const gap = 62;
   const titleHeight = titleLines.length * titleSpacing;
   const maxScheduleHeight = contentHeight - titleHeight - gap;
   const entries = schedule.replace(/\n(?:[^\S\n]*\n)+/gu, "\n\n")
@@ -190,7 +188,12 @@ function renderPoster() {
   const title = titleField.value.trim();
   const schedule = scheduleField.value.trim();
   const templeName = temple.selectedOptions[0].textContent;
-  const logoReady = canvasLogo.complete && canvasLogo.naturalWidth > 0;
+  const artwork = artworkByTemple[temple.value];
+  const image = artwork.image;
+  const artworkReady = image.complete && image.naturalWidth > 0;
+  const coverHeight = artworkReady ? designSize * image.naturalHeight / image.naturalWidth : 0;
+  const contentTop = coverHeight + 34;
+  const contentHeight = 1000 - contentTop;
   const scale = poster.width / designSize;
 
   context.setTransform(scale, 0, 0, scale, 0, 0);
@@ -198,17 +201,19 @@ function renderPoster() {
   context.fillRect(0, 0, designSize, designSize);
   context.strokeStyle = "#bfa57b";
   context.lineWidth = 2;
-  context.strokeRect(42, 42, 996, 996);
   context.textBaseline = "middle";
-
-  if (logoReady) context.drawImage(canvasLogo, 466, 67, 148, 148);
   context.textAlign = "center";
-  context.font = `30px ${serif}`;
-  context.fillStyle = "#78552e";
-  context.fillText(templeName, designSize / 2, 247);
+  if (artworkReady) context.drawImage(image, 0, 0, designSize, coverHeight);
+  // Рамка обрамляет текст, оставляя обложку во всю ширину.
+  context.beginPath();
+  context.moveTo(42, coverHeight);
+  context.lineTo(42, 1038);
+  context.lineTo(1038, 1038);
+  context.lineTo(1038, coverHeight);
+  context.stroke();
 
   const layout = fitLayout(title || "Расписание богослужений",
-    schedule || "Здесь появится ваше расписание");
+    schedule || "Здесь появится ваше расписание", contentHeight, 46);
 
   if (layout) {
     context.textAlign = "left";
@@ -233,18 +238,18 @@ function renderPoster() {
   } else {
     context.font = `36px ${serif}`;
     context.fillStyle = "#8a3525";
-    context.fillText("Текст не помещается на афише.", designSize / 2, 540);
+    context.fillText("Текст не помещается на афише.", designSize / 2, contentTop + contentHeight / 2);
   }
 
   const error = !layout ? "Текст слишком длинный для одной афиши. Разделите расписание на несколько публикаций."
-    : logoFailed ? "Не удалось загрузить логотип. Проверьте папку assets и обновите страницу."
+    : artwork.failed ? "Не удалось загрузить изображение для афиши. Проверьте папку assets и обновите страницу."
     : "";
   previewError.hidden = !error;
   if (previewError.textContent !== error) previewError.textContent = error;
   poster.setAttribute("aria-label", layout
     ? ["Афиша", "Оленинский приход", templeName, title, schedule].filter(Boolean).join(". ")
     : "Предпросмотр афиши. Текст не помещается.");
-  canDownload = Boolean(layout && logoReady && title && schedule);
+  canDownload = Boolean(layout && artworkReady && title && schedule);
   downloadButton.disabled = !canDownload || exporting;
   exportStatus.textContent = title && schedule ? "" : "Заполните заголовок и расписание, чтобы скачать афишу.";
 }
@@ -285,35 +290,45 @@ function downloadPoster(event) {
   }
 }
 
-function handleLogoError() {
-  logoFailed = true;
-  renderPoster();
-}
+function loadArtwork() {
+  const images = Object.values(artworkByTemple);
 
-function loadLocalLogo() {
-  // При file:// отдельная картинка может блокировать экспорт Canvas.
-  // Для Canvas загружаем те же байты логотипа в виде data URL.
+  function setSources(localImages) {
+    for (const artwork of images) {
+      const { image, path } = artwork;
+      const src = localImages ? localImages[path] : path;
+      image.addEventListener("load", renderPoster, { once: true });
+      image.addEventListener("error", () => {
+        artwork.failed = true;
+        renderPoster();
+      }, { once: true });
+      if (src) image.src = src;
+      else artwork.failed = true;
+    }
+    renderPoster();
+  }
+
+  if (location.protocol !== "file:") {
+    setSources();
+    return;
+  }
+
+  // Те же байты в виде data URL сохраняют доступ к Canvas при открытии через file://.
   const source = document.createElement("script");
-  source.src = "./assets/parish-logo-file.js";
+  source.src = "./assets/poster-images-file.js";
   source.addEventListener("load", () => {
-    const dataUrl = window.parishLogoDataUrl;
-    delete window.parishLogoDataUrl;
+    setSources(source.posterImages || {});
     source.remove();
-    if (dataUrl) canvasLogo.src = dataUrl;
-    else handleLogoError();
   }, { once: true });
-  source.addEventListener("error", handleLogoError, { once: true });
+  source.addEventListener("error", () => setSources({}), { once: true });
   document.head.append(source);
 }
 
 if (context) {
-  canvasLogo.addEventListener("load", renderPoster);
-  canvasLogo.addEventListener("error", handleLogoError);
   form.addEventListener("input", renderPoster);
   form.addEventListener("submit", downloadPoster);
-  if (canvasLogo !== logo) loadLocalLogo();
-  else logoFailed = logo.complete && logo.naturalWidth === 0;
   renderPoster();
+  loadArtwork();
 } else {
   exportStatus.textContent = "Этот браузер не поддерживает создание афиш.";
 }
