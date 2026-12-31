@@ -49,7 +49,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 Точка входа — `index.html` в корне репозитория. Пути к ресурсам относительные, поэтому приложение может работать по адресу вида `https://<владелец>.github.io/<репозиторий>/`. Файл `.nojekyll` отключает сборку Jekyll.
 
-Когда будет принято решение о публикации, в настройках репозитория **Settings → Pages** можно выбрать **Deploy from a branch**, затем ветку `main` и папку `/(root)`. Публикация пока не настроена. [Инструкция GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+Для публикации в **Settings → Pages** используется **Deploy from a branch** с веткой `main` и папкой `/(root)`. [Открыть редактор](https://serveryvolodin-del.github.io/olenino-pwa/). [Инструкция GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
 ## Как проверить
 
