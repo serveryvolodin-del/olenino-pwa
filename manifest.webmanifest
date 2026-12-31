@@ -1,0 +1,11 @@
+{
+  "id": "./",
+  "name": "Оленинский приход",
+  "short_name": "Приход",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f2e9",
+  "theme_color": "#f6f2e9"
+}
