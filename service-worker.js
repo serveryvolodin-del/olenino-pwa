@@ -1,9 +1,9 @@
 "use strict";
 
 const cachePrefix = `olenino-pwa:${self.registration.scope}`;
-const cacheName = `${cachePrefix}v4`;
-const shell = ["./", "./index.html", "./styles.css", "./app.js?v=4", "./manifest.webmanifest",
-  "./assets/parish-logo.png", "./assets/olenino-cover.png", "./assets/molodoy-tud.png"];
+const cacheName = `${cachePrefix}v5`;
+const shell = ["./", "./index.html", "./styles.css", "./app.js?v=5", "./manifest.webmanifest",
+  "./assets/parish-logo.png", "./assets/olenino-cover.png?v=5", "./assets/molodoy-tud.png"];
 const shellUrls = new Set(shell.map((path) => new URL(path, self.registration.scope).href));
 
 self.addEventListener("install", (event) => {

@@ -14,7 +14,7 @@ const designSize = 1080;
 const textWidth = 872;
 const columnGap = 48;
 const artworkByTemple = {
-  olenino: { path: "assets/olenino-cover.png", image: new Image() },
+  olenino: { path: "assets/olenino-cover.png?v=5", image: new Image() },
   "molodoy-tud": { path: "assets/molodoy-tud.png", image: new Image() }
 };
 const serif = 'Georgia, "Times New Roman", serif';
@@ -296,7 +296,7 @@ function loadArtwork() {
   function setSources(localImages) {
     for (const artwork of images) {
       const { image, path } = artwork;
-      const src = localImages ? localImages[path] : path;
+      const src = localImages ? localImages[path.split("?")[0]] : path;
       image.addEventListener("load", renderPoster, { once: true });
       image.addEventListener("error", () => {
         artwork.failed = true;
