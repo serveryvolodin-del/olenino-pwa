@@ -98,8 +98,7 @@ label {
 
 input,
 select,
-textarea,
-button {
+textarea {
   font: inherit;
 }
 
@@ -143,7 +142,9 @@ textarea {
   gap: 8px;
 }
 
-button {
+#download {
+  display: grid;
+  place-items: center;
   min-height: 48px;
   padding: 10px 20px;
   border: 1px solid transparent;
@@ -151,16 +152,29 @@ button {
   background: var(--accent);
   color: white;
   font-weight: 650;
+  text-decoration: none;
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+#download[href]:hover {
   background: #5b4021;
 }
 
-button:disabled {
+#download[aria-disabled="true"] {
   color: #65594b;
   background: #eee7db;
+  cursor: default;
+}
+
+#export-help summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+#export-image {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .preview-header {

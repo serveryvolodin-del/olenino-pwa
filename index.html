@@ -8,8 +8,8 @@
   <title>Оленинский приход — редактор афиш</title>
   <link rel="icon" href="assets/parish-logo.png" type="image/png" sizes="1254x1254">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css">
-  <script src="app.js?v=5" defer></script>
+  <link rel="stylesheet" href="styles.css?v=6">
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <main class="workspace">
@@ -49,8 +49,13 @@
           </div>
 
           <div class="export">
-            <button type="submit" id="download" disabled>Скачать PNG</button>
+            <a id="download" download aria-disabled="true">Скачать PNG</a>
             <p class="hint" id="export-status" role="status"></p>
+            <details id="export-help" hidden>
+              <summary>Показать PNG для ручного сохранения</summary>
+              <p class="hint">На телефоне нажмите и удерживайте изображение. На компьютере откройте его меню правой кнопкой мыши.</p>
+              <img id="export-image" loading="lazy" alt="Готовая афиша для сохранения">
+            </details>
           </div>
         </form>
       </section>

@@ -5,8 +5,10 @@ const temple = document.querySelector("#temple");
 const titleField = document.querySelector("#poster-title");
 const scheduleField = document.querySelector("#schedule");
 const poster = document.querySelector("#poster");
-const downloadButton = document.querySelector("#download");
+const downloadLink = document.querySelector("#download");
 const exportStatus = document.querySelector("#export-status");
+const exportHelp = document.querySelector("#export-help");
+const exportImage = document.querySelector("#export-image");
 const previewError = document.querySelector("#preview-error");
 const context = poster.getContext("2d");
 
@@ -28,7 +30,6 @@ const dateOrTime = new RegExp(
   "giu"
 );
 let canDownload = false;
-let exporting = false;
 
 function splitWords(text, highlightDates) {
   const fragments = highlightDates ? text.split(dateOrTime) : [text];
@@ -250,44 +251,50 @@ function renderPoster() {
     ? ["Афиша", "Оленинский приход", templeName, title, schedule].filter(Boolean).join(". ")
     : "Предпросмотр афиши. Текст не помещается.");
   canDownload = Boolean(layout && artworkReady && title && schedule);
-  downloadButton.disabled = !canDownload || exporting;
+  downloadLink.setAttribute("aria-disabled", String(!canDownload));
+  if (canDownload) downloadLink.href = "#download";
+  else downloadLink.removeAttribute("href");
+  exportHelp.hidden = true;
+  exportHelp.open = false;
+  exportImage.removeAttribute("src");
   exportStatus.textContent = title && schedule ? "" : "Заполните заголовок и расписание, чтобы скачать афишу.";
 }
 
 function downloadPoster(event) {
-  event.preventDefault();
-  if (!canDownload || exporting) return;
-
-  exporting = true;
-  downloadButton.disabled = true;
-  const filename = `afisha-${temple.value}.png`;
-
-  function saveFile(blob) {
-    exporting = false;
-    downloadButton.disabled = !canDownload;
-
-    if (!blob) {
-      exportStatus.textContent = "Не удалось создать PNG. Попробуйте ещё раз.";
-      return;
-    }
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-    exportStatus.textContent = "PNG передан браузеру для скачивания.";
+  if (!canDownload) {
+    event.preventDefault();
+    return;
   }
 
+  let png;
   try {
-    poster.toBlob(saveFile, "image/png");
+    // Ссылка должна получить PNG во время исходного нажатия на «Скачать».
+    png = poster.toDataURL("image/png");
+    if (!png.startsWith("data:image/png;")) throw new Error("Canvas не вернул PNG.");
   } catch (error) {
+    event.preventDefault();
+    exportHelp.hidden = true;
+    exportImage.removeAttribute("src");
+    downloadLink.href = "#download";
     console.error("Canvas не удалось сохранить в PNG.", error);
-    saveFile(null);
+    exportStatus.textContent = error.name === "SecurityError"
+      ? "Браузер заблокировал создание PNG. Откройте редактор через локальный сервер и повторите."
+      : "Не удалось создать PNG. Обновите страницу и попробуйте снова.";
+    return;
   }
+
+  exportImage.src = png;
+  exportHelp.hidden = false;
+  if (!("download" in downloadLink)) {
+    event.preventDefault();
+    exportStatus.textContent = "В этом браузере сохраните PNG через меню изображения.";
+    exportHelp.open = true;
+    return;
+  }
+
+  downloadLink.href = png;
+  downloadLink.download = `afisha-${temple.value}.png`;
+  exportStatus.textContent = "Если файл не появился в загрузках, откройте PNG ниже и сохраните изображение вручную.";
 }
 
 function loadArtwork() {
@@ -326,7 +333,17 @@ function loadArtwork() {
 
 if (context) {
   form.addEventListener("input", renderPoster);
-  form.addEventListener("submit", downloadPoster);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (canDownload) downloadLink.click();
+  });
+  downloadLink.addEventListener("click", downloadPoster);
+  downloadLink.addEventListener("keydown", (event) => {
+    if (event.key === " ") {
+      event.preventDefault();
+      downloadLink.click();
+    }
+  });
   renderPoster();
   loadArtwork();
 } else {
