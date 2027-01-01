@@ -840,6 +840,18 @@ textarea {
 }
 
 @media (max-width: 520px) {
+  #home .section-copy span {
+    font-size: calc(clamp(0.73rem, 2.6vw, 0.82rem) * 1.15);
+  }
+
+  body:has(#home:not([hidden])) .bottom-nav {
+    grid-template-columns: repeat(5, minmax(max-content, 1fr));
+  }
+
+  body:has(#home:not([hidden])) .bottom-nav a {
+    font-size: calc(clamp(0.58rem, 2.5vw, 0.72rem) * 1.1);
+  }
+
   .bottom-nav {
     bottom: calc(8px + env(safe-area-inset-bottom));
   }
