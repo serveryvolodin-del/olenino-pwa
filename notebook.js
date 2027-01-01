@@ -2,7 +2,7 @@
 
 (() => {
   const backupFormat = "my-parish-notes";
-  const backupVersion = 1;
+  const backupVersion = 2;
   const maxBackupMiB = 8;
   const maxBackupNotes = 2000;
   const maxTextKiB = 256;
@@ -13,32 +13,51 @@
   function openDatabase() {
     const scope = new URL(".", location.href).pathname;
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(`my-parish-notebook:${scope}`, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("notes", { keyPath: "id" });
+      const request = indexedDB.open(`my-parish-notebook:${scope}`, 2);
+      request.onupgradeneeded = (event) => {
+        if (event.oldVersion === 0) request.result.createObjectStore("notes", { keyPath: "id" });
+        request.result.createObjectStore("folders", { keyPath: "id" });
+      };
+      request.onblocked = () => reject(new Error("Закройте другие вкладки приложения и обновите страницу."));
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
   }
 
-  function queryNotes(database, mode, query, update = (result) => result) {
+  function queryNotebook(database, mode, queries, update = (result) => result) {
     return new Promise((resolve, reject) => {
-      const transaction = database.transaction("notes", mode);
-      const store = transaction.objectStore("notes");
+      const transaction = database.transaction(Object.keys(queries), mode);
+      const stores = {};
+      const values = {};
+      let remaining = Object.keys(queries).length;
       let result;
       let error;
       transaction.oncomplete = () => resolve(result);
       transaction.onabort = () => reject(error || transaction.error || new Error("Хранилище недоступно."));
-      const request = query(store);
-      request.onsuccess = () => {
-        try {
-          result = update(request.result, store);
-        } catch (failure) {
-          error = failure;
-          transaction.abort();
-        }
-      };
+      for (const [name, query] of Object.entries(queries)) {
+        const store = transaction.objectStore(name);
+        stores[name] = store;
+        const request = query(store);
+        request.onsuccess = () => {
+          values[name] = request.result;
+          if (--remaining) return;
+          try {
+            result = update(values, stores);
+          } catch (failure) {
+            error = failure;
+            transaction.abort();
+          }
+        };
+      }
     });
   }
+
+  function queryNotes(database, mode, query, update = (result) => result) {
+    return queryNotebook(database, mode, { notes: query },
+      ({ notes }, stores) => update(notes, stores.notes));
+  }
+
+  const getAll = (store) => store.getAll();
 
   function newId() {
     return Array.from(crypto.getRandomValues(new Uint32Array(4)),
@@ -62,29 +81,41 @@
     } catch {
       throw new Error("Файл не содержит корректный JSON.");
     }
-    if (backup?.format !== backupFormat || backup.version !== backupVersion || !Array.isArray(backup.notes)) {
+    if (backup?.format !== backupFormat || ![1, backupVersion].includes(backup.version) || !Array.isArray(backup.notes)) {
       throw new Error("Формат или версия резервной копии не поддерживается.");
     }
     if (backup.notes.length > maxBackupNotes) {
       throw new Error(`В одной резервной копии можно восстановить не более ${maxBackupNotes} записей.`);
     }
+    const folders = backup.version === 1 ? [] : backup.folders;
+    const folderIds = new Set();
+    if (!Array.isArray(folders) || folders.some((folder) => {
+      if (!folder || typeof folder.id !== "string" || !folder.id || folderIds.has(folder.id)
+        || typeof folder.name !== "string" || !folder.name.trim() || folder.name.length > 80) return true;
+      folderIds.add(folder.id);
+      return false;
+    })) throw new Error("В резервной копии есть некорректная папка.");
     const ids = new Set();
-    return backup.notes.map((note) => {
+    const notes = backup.notes.map((note) => {
       if (!note || typeof note.id !== "string" || !note.id || ids.has(note.id)
         || typeof note.title !== "string" || typeof note.text !== "string"
         || !isTimestamp(note.createdAt) || !isTimestamp(note.updatedAt)
-        || typeof note.pinned !== "boolean") {
+        || typeof note.pinned !== "boolean"
+        || (backup.version === 2 && note.folderId != null && !folderIds.has(note.folderId))) {
         throw new Error("В резервной копии есть некорректная запись. Импорт отменён.");
       }
       ids.add(note.id);
       const { id, title, text: body, createdAt, updatedAt, pinned } = note;
-      return { id, title, text: body, createdAt, updatedAt, pinned };
+      return { id, title, text: body, createdAt, updatedAt, pinned,
+        folderId: backup.version === 2 ? note.folderId ?? null : null };
     });
+    return { folders: folders.map(({ id, name }) => ({ id, name })), notes };
   }
 
   function sameNote(a, b) {
     return a.title === b.title && a.text === b.text && a.createdAt === b.createdAt
-      && a.updatedAt === b.updatedAt && a.pinned === b.pinned;
+      && a.updatedAt === b.updatedAt && a.pinned === b.pinned
+      && (a.folderId ?? null) === (b.folderId ?? null);
   }
 
   function mergeBackup(existing, incoming) {
@@ -149,8 +180,8 @@
     return newNote(file.name.replace(/\.txt$/iu, ""), text);
   }
 
-  function downloadBackup(notes) {
-    const backup = { format: backupFormat, version: backupVersion, notes };
+  function downloadBackup({ notes, folders }) {
+    const backup = { format: backupFormat, version: backupVersion, notes, folders };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -166,6 +197,11 @@
     const byId = (id) => document.getElementById(id);
     const controls = byId("notes-controls");
     const search = byId("notes-search");
+    const folderFilter = byId("notes-folder");
+    if (!folderFilter) return;
+    const noteFolder = byId("note-folder");
+    const renameFolder = byId("folder-rename");
+    const deleteFolder = byId("folder-delete");
     const list = byId("notes-list");
     const empty = byId("notes-empty");
     const status = byId("notes-status");
@@ -184,17 +220,42 @@
 
     let database;
     let notes;
+    let folders;
     let activeId = null;
     let busy = false;
     let dirty = false;
     let pendingSave = Promise.resolve(true);
 
     const noteTitle = (title) => title.trim() || "Без названия";
-    const readNotes = () => queryNotes(database, "readonly", (store) => store.getAll());
+    const readNotebook = () => queryNotebook(database, "readonly", { notes: getAll, folders: getAll });
+    const loadNotebook = ({ notes: records, folders: directories }) => {
+      notes = new Map(records.map((note) => [note.id, note]));
+      folders = new Map(directories.map((folder) => [folder.id, folder]));
+    };
+
+    function renderFolders() {
+      const counts = new Map();
+      for (const note of notes.values()) {
+        const id = note.folderId ?? "";
+        counts.set(id, (counts.get(id) || 0) + 1);
+      }
+      const current = folderFilter.value;
+      const sorted = [...folders.values()].sort((a, b) => a.name.localeCompare(b.name, "ru"));
+      folderFilter.replaceChildren(new Option(`Все заметки (${notes.size})`, ""),
+        ...sorted.map(({ id, name }) => new Option(`${name} (${counts.get(id) || 0})`, id)));
+      folderFilter.value = folders.has(current) ? current : "";
+      renameFolder.hidden = deleteFolder.hidden = !folderFilter.value;
+      noteFolder.replaceChildren(new Option("Вне папок", ""),
+        ...sorted.map(({ id, name }) => new Option(name, id)));
+      const activeFolder = notes.get(activeId)?.folderId;
+      noteFolder.value = folders.has(activeFolder) ? activeFolder : "";
+    }
 
     function renderList() {
+      renderFolders();
       const needle = search.value.trim().toLocaleLowerCase("ru");
       const matching = [...notes.values()]
+        .filter((note) => !folderFilter.value || note.folderId === folderFilter.value)
         .filter((note) => [noteTitle(note.title), note.text].some((value) => value.toLocaleLowerCase("ru").includes(needle)))
         .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt));
 
@@ -288,7 +349,7 @@
     async function perform(action, { feedback = status, allowUnsaved = false } = {}) {
       if (busy) return;
       busy = true;
-      title.readOnly = text.readOnly = true;
+      title.readOnly = text.readOnly = noteFolder.disabled = true;
       status.textContent = "";
       actionStatus.textContent = "";
       try {
@@ -301,29 +362,101 @@
         const message = error.name === "QuotaExceededError" ? "Хранилище заполнено." : error.message;
         feedback.textContent = message || "Не удалось выполнить действие.";
       } finally {
-        title.readOnly = text.readOnly = false;
+        title.readOnly = text.readOnly = noteFolder.disabled = false;
         busy = false;
       }
     }
 
     function addNotes(additions) {
-      return queryNotes(database, "readwrite", (store) => store.count(), (_, store) => {
-        for (const note of additions) store.add(note);
-      });
+      return queryNotebook(database, "readwrite", { folders: getAll, notes: (store) => store.count() },
+        ({ folders }, stores) => {
+          for (const note of additions) {
+            if (note.folderId && !folders.some(({ id }) => id === note.folderId)) note.folderId = null;
+            stores.notes.add(note);
+          }
+        });
     }
 
     try {
       database = await openDatabase();
-      notes = new Map((await readNotes()).map((note) => [note.id, note]));
-      database.onversionchange = () => database.close();
+      loadNotebook(await readNotebook());
+      database.onversionchange = () => {
+        database.close();
+        status.textContent = "Хранилище обновлено. Перезагрузите страницу.";
+      };
       controls.disabled = false;
       renderList();
-    } catch {
-      status.textContent = "Хранилище браузера недоступно. Откройте приложение по локальному HTTP или HTTPS и проверьте настройки хранения данных.";
+    } catch (error) {
+      status.textContent = error.message || "Хранилище браузера недоступно. Откройте приложение по локальному HTTP или HTTPS и проверьте настройки хранения данных.";
       return;
     }
 
     search.addEventListener("input", renderList);
+    folderFilter.addEventListener("change", renderList);
+
+    function editFolder(id) {
+      if (busy) return;
+      const current = folders.get(id);
+      const input = window.prompt(current ? "Новое название папки" : "Название папки", current?.name || "");
+      const name = input?.trim();
+      if (!name) return;
+      perform(async () => {
+        if (name.length > 80) throw new Error("Название папки должно содержать до 80 символов.");
+        const folder = { id: id || newId(), name };
+        await queryNotebook(database, "readwrite", { folders: getAll }, ({ folders }, stores) => {
+          if (id && !folders.some((entry) => entry.id === id)) throw new Error("Папка уже удалена.");
+          if (folders.some((entry) => entry.id !== id && entry.name.toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru"))) {
+            throw new Error("Папка с таким названием уже существует.");
+          }
+          stores.folders.put(folder);
+        });
+        loadNotebook(await readNotebook());
+        renderFolders();
+        folderFilter.value = folder.id;
+        renderList();
+        folderFilter.focus();
+      });
+    }
+
+    byId("folder-new").addEventListener("click", () => editFolder(null));
+    renameFolder.addEventListener("click", () => editFolder(folderFilter.value));
+    deleteFolder.addEventListener("click", () => {
+      const id = folderFilter.value;
+      const folder = folders.get(id);
+      if (busy || !folder || !window.confirm(`Удалить папку «${folder.name}»? Её заметки останутся вне папок.`)) return;
+      perform(async () => {
+        await queryNotebook(database, "readwrite", { folders: (store) => store.get(id), notes: getAll },
+          ({ notes }, stores) => {
+            for (const note of notes) {
+              if (note.folderId === id) stores.notes.put({ ...note, folderId: null });
+            }
+            stores.folders.delete(id);
+          });
+        loadNotebook(await readNotebook());
+        renderList();
+        folderFilter.focus();
+        status.textContent = "Папка удалена. Заметки сохранены.";
+      });
+    });
+
+    noteFolder.addEventListener("change", () => {
+      const id = activeId;
+      const folderId = noteFolder.value || null;
+      perform(async () => {
+        const note = await queryNotebook(database, "readwrite",
+          { notes: (store) => store.get(id), folders: (store) => store.get(folderId || "") },
+          ({ notes: current, folders: folder }, stores) => {
+            if (!current) throw new Error("Заметка уже удалена.");
+            if (folderId && !folder) throw new Error("Папка уже удалена.");
+            const changed = { ...current, folderId, updatedAt: new Date().toISOString() };
+            stores.notes.put(changed);
+            return changed;
+          });
+        notes.set(id, note);
+        showMetadata(note);
+        actionStatus.textContent = "Папка заметки обновлена.";
+      }, { feedback: actionStatus }).finally(renderList);
+    });
     list.addEventListener("click", (event) => {
       const button = event.target.closest("button[data-note-id]");
       if (!button || busy) return;
@@ -345,7 +478,7 @@
     });
 
     byId("note-new").addEventListener("click", () => perform(async () => {
-      const note = newNote();
+      const note = { ...newNote(), folderId: folderFilter.value || null };
       await addNotes([note]);
       notes.set(note.id, note);
       search.value = "";
@@ -427,6 +560,7 @@
       perform(async () => {
         validateTextBatch(files);
         const imported = await Promise.all(files.map(importText));
+        for (const note of imported) note.folderId = folderFilter.value || null;
         await addNotes(imported);
         for (const note of imported) notes.set(note.id, note);
         search.value = "";
@@ -436,9 +570,9 @@
     });
 
     byId("notes-export").addEventListener("click", () => perform(async () => {
-      const exported = await readNotes();
+      const exported = await readNotebook();
       downloadBackup(exported);
-      status.textContent = `Записей в резервной копии: ${exported.length}.`;
+      status.textContent = `Записей в резервной копии: ${exported.notes.length}.`;
     }));
 
     jsonFile.addEventListener("change", () => {
@@ -450,12 +584,26 @@
           throw new Error(`Резервная копия превышает ${maxBackupMiB} МиБ. Выберите файл JSON меньшего размера.`);
         }
         const incoming = parseBackup(await file.text());
-        const merged = await queryNotes(database, "readwrite", (store) => store.getAll(), (existing, store) => {
-          const result = mergeBackup(existing, incoming);
-          for (const note of result.additions) store.add(note);
-          return { ...result, all: [...existing, ...result.additions] };
-        });
-        notes = new Map(merged.all.map((note) => [note.id, note]));
+        const merged = await queryNotebook(database, "readwrite", { folders: getAll, notes: getAll },
+          ({ notes, folders }, stores) => {
+            const folderMapping = new Map();
+            for (const folder of incoming.folders) {
+              const same = folders.find(({ name }) => name.toLocaleLowerCase("ru") === folder.name.toLocaleLowerCase("ru"));
+              if (same) {
+                folderMapping.set(folder.id, same.id);
+                continue;
+              }
+              const restored = folders.some(({ id }) => id === folder.id) ? { ...folder, id: newId() } : folder;
+              stores.folders.add(restored);
+              folders.push(restored);
+              folderMapping.set(folder.id, restored.id);
+            }
+            const result = mergeBackup(notes, incoming.notes.map((note) =>
+              ({ ...note, folderId: folderMapping.get(note.folderId) ?? null })));
+            for (const note of result.additions) stores.notes.add(note);
+            return result;
+          });
+        loadNotebook(await readNotebook());
         search.value = "";
         renderList();
         status.textContent = `Добавлено: ${merged.additions.length}. Совпадений пропущено: ${merged.skipped}. Версий сохранено отдельно: ${merged.conflicts}.`;

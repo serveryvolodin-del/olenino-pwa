@@ -142,7 +142,7 @@
   }
 
   async function loadPhoto(file) {
-    if (file.type === "image/svg+xml" || /\.svgz?$/iu.test(file.name)) {
+    if (file.type === "image/svg+xml" || /\.svgz?$/iu.test(file.name || "")) {
       throw new Error("Выберите фотографию в растровом формате.");
     }
 
@@ -169,9 +169,31 @@
       if (!context) throw new Error("Недостаточно памяти для обработки фотографии.");
       context.imageSmoothingQuality = "high";
       context.drawImage(source, 0, 0, image.width, image.height);
-      return { image, name: file.name, zoom: 1, x: 0, y: 0 };
+      return { image, name: file.name || "", zoom: 1, x: 0, y: 0 };
     } finally {
       URL.revokeObjectURL(url);
+    }
+  }
+
+  function imageBlob(canvas) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("Не удалось сохранить фотографию."));
+      }, "image/webp", 0.94);
+    });
+  }
+
+  async function makeCover(image) {
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 420 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    try {
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      return await imageBlob(canvas);
+    } finally {
+      canvas.width = canvas.height = 0;
     }
   }
 
@@ -212,7 +234,30 @@
     const exportHelp = byId("photo-export-help");
     const exportImage = byId("photo-export-image");
 
+    const library = byId("photo-library");
+    if (!library) return;
+    const editor = byId("photo-editor");
+    const heading = byId("photo-settings-heading");
+    const details = byId("photo-details");
+    const libraryList = byId("photo-library-list");
+    const libraryStatus = byId("photo-library-status");
+    const editorStatus = byId("photo-init-status");
+    const newButton = byId("photo-new");
+    const backupButton = byId("photo-backup");
+    const restoreButton = byId("photo-restore");
+    const restoreFile = byId("photo-backup-file");
+    const saveButton = byId("photo-save");
+    const editButton = byId("photo-edit");
+    const backButton = byId("photo-back");
+    const cropHint = byId("photo-crop-hint");
+
     const photos = [];
+    const coverUrls = [];
+    let database;
+    let activeReport = null;
+    let viewing = false;
+    let dirty = false;
+    let busy = false;
     let selected = -1;
     let loading = false;
     let manualTemplate = false;
@@ -220,7 +265,7 @@
     let drag = null;
 
     const frames = () => templates[Number(template.value) - 1];
-    const canExport = () => !loading && photos.length >= frames().length;
+    const canExport = () => !loading && !busy && photos.length >= frames().length;
 
     function reportData() {
       const parsed = new Date(`${date.value}T00:00:00Z`);
@@ -236,7 +281,7 @@
       queued = true;
       window.requestAnimationFrame(() => {
         queued = false;
-        drawReport(context, preview.width, reportData(), frames(), photos, selected);
+        drawReport(context, preview.width, reportData(), frames(), photos, viewing ? -1 : selected);
       });
     }
 
@@ -291,8 +336,16 @@
       const capacity = frames().length;
       const visible = Math.min(capacity, photos.length);
       selected = visible ? Math.max(0, Math.min(selected, visible - 1)) : -1;
-      crop.hidden = visible === 0;
-      preview.classList.toggle("photo-preview-draggable", visible > 0);
+      crop.hidden = viewing || visible === 0;
+      crop.disabled = busy || loading;
+      cropHint.hidden = crop.hidden;
+      settings.hidden = viewing;
+      details.hidden = !viewing;
+      editButton.hidden = !viewing;
+      settings.disabled = busy;
+      backButton.disabled = busy || loading;
+      saveButton.disabled = loading;
+      preview.classList.toggle("photo-preview-draggable", !viewing && visible > 0);
       add.disabled = loading || photos.length >= maxPhotos;
       template.disabled = replace.disabled = remove.disabled = loading;
       for (const [slot, button] of slotButtons.entries()) {
@@ -308,6 +361,7 @@
     }
 
     function queueEdit() {
+      dirty = true;
       syncCropControls();
       invalidateExport();
       queuePreview();
@@ -342,6 +396,7 @@
       }
 
       if (chosen.length < files.length) issues.push("Можно добавить не более четырёх фотографий.");
+      if (added) dirty = true;
       if (!manualTemplate && photos.length) template.value = String(photos.length);
       loading = false;
       refresh();
@@ -360,10 +415,12 @@
 
     template.addEventListener("change", () => {
       manualTemplate = true;
+      dirty = true;
       drag = null;
       refresh();
     });
     remove.addEventListener("click", () => {
+      dirty = true;
       releasePhoto(photos.splice(selected, 1)[0]);
       drag = null;
       if (!manualTemplate) template.value = String(photos.length || 1);
@@ -374,6 +431,7 @@
 
     for (const input of [temple, eventTitle, date]) {
       input.addEventListener("input", () => {
+        dirty = true;
         invalidateExport();
         queuePreview();
       });
@@ -400,7 +458,7 @@
     }
 
     preview.addEventListener("pointerdown", (event) => {
-      if (loading || !event.isPrimary || event.button !== 0) return;
+      if (viewing || busy || loading || !event.isPrimary || event.button !== 0) return;
       const point = previewPoint(event);
       const index = frames().findIndex((frame) => point.x >= frame.x && point.x < frame.x + frame.width
         && point.y >= frame.y && point.y < frame.y + frame.height);
@@ -462,8 +520,206 @@
       }
     });
 
-    settings.disabled = false;
-    refresh();
+    function setWorking(value) {
+      busy = value;
+      newButton.disabled = backupButton.disabled = restoreButton.disabled = value;
+      libraryList.inert = value;
+      refresh();
+    }
+
+    async function perform(action, status = libraryStatus) {
+      if (busy || loading) return;
+      setWorking(true);
+      status.textContent = "";
+      try {
+        await action();
+      } catch (error) {
+        status.textContent = error.name === "QuotaExceededError" ? "Хранилище заполнено."
+          : error.message || "Не удалось выполнить действие.";
+      } finally {
+        setWorking(false);
+      }
+    }
+
+    async function renderLibrary() {
+      const reports = await photoLibrary.list(database);
+      for (const url of coverUrls.splice(0)) URL.revokeObjectURL(url);
+      libraryList.replaceChildren();
+      reports.sort((a, b) => b.date.localeCompare(a.date) || a.event.localeCompare(b.event, "ru"));
+      for (const { id, revision, event, temple, date, cover } of reports) {
+        const card = document.createElement("li");
+        card.className = "report-card";
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "report-open";
+        const image = document.createElement("img");
+        const url = URL.createObjectURL(cover);
+        coverUrls.push(url);
+        image.src = url;
+        image.alt = "";
+        image.loading = "lazy";
+        const title = document.createElement("strong");
+        title.textContent = event;
+        const info = document.createElement("span");
+        info.textContent = `${dateFormat.format(new Date(date + "T00:00:00Z"))} · ${temple}`;
+        open.append(image, title, info);
+        open.addEventListener("click", () => perform(async () => {
+          const report = await photoLibrary.get(database, id);
+          if (!report) throw new Error("Отчёт уже удалён.");
+          const decoded = [];
+          try {
+            for (const { blob, name, zoom, x, y } of report.photos) {
+              decoded.push({ ...await loadPhoto(blob), blob, name, zoom, x, y });
+            }
+          } catch (error) {
+            decoded.forEach(releasePhoto);
+            throw error;
+          }
+          openReport(report, decoded);
+        }));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "note-button note-button-danger";
+        remove.textContent = "Удалить";
+        remove.setAttribute("aria-label", `Удалить фотоотчёт «${event}»`);
+        remove.addEventListener("click", () => {
+          if (busy || !window.confirm(`Удалить фотоотчёт «${event}»?`)) return;
+          perform(async () => {
+            await photoLibrary.remove(database, id, revision);
+            await renderLibrary();
+            libraryStatus.textContent = "Фотоотчёт удалён.";
+            newButton.focus();
+          });
+        });
+        card.append(open, remove);
+        libraryList.append(card);
+      }
+      if (!reports.length) libraryStatus.textContent = "Сохранённых фотоотчётов пока нет.";
+    }
+
+    function openReport(report = null, decoded = []) {
+      activeReport = report;
+      viewing = Boolean(report);
+      dirty = false;
+      drag = null;
+      selected = -1;
+      manualTemplate = Boolean(report);
+      photos.splice(0).forEach(releasePhoto);
+      photos.push(...decoded);
+      temple.value = report?.temple || "";
+      eventTitle.value = report?.event || "";
+      date.value = report?.date || parishCalendar.today();
+      template.value = String(report?.template || 1);
+      date.dispatchEvent(new Event("parish-date-update"));
+      uploadStatus.textContent = editorStatus.textContent = "";
+      heading.textContent = report?.event || "Новый фотоотчёт";
+      details.replaceChildren();
+      if (report) {
+        for (const [label, value] of [["Храм", report.temple], ["Дата события", reportData().date]]) {
+          const term = document.createElement("dt");
+          term.textContent = label;
+          const description = document.createElement("dd");
+          description.textContent = value;
+          details.append(term, description);
+        }
+      }
+      editor.hidden = false;
+      library.hidden = true;
+      saveButton.textContent = "Сохранить фотоотчёт";
+      refresh();
+      heading.focus();
+    }
+
+    newButton.addEventListener("click", () => openReport());
+    editButton.addEventListener("click", () => {
+      viewing = false;
+      heading.textContent = "Редактирование фотоотчёта";
+      refresh();
+      eventTitle.focus();
+    });
+    backButton.addEventListener("click", () => {
+      if (busy || loading || (dirty && !window.confirm("Выйти из редактора без сохранения изменений?"))) return;
+      dirty = false;
+      activeReport = null;
+      drag = null;
+      photos.splice(0).forEach(releasePhoto);
+      editor.hidden = true;
+      library.hidden = false;
+      refresh();
+      newButton.focus();
+    });
+    window.addEventListener("beforeunload", (event) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    });
+
+    saveButton.addEventListener("click", () => perform(async () => {
+      const event = cleanText(eventTitle.value);
+      const place = cleanText(temple.value);
+      if (!event || !place || !photoLibrary.validDate(date.value) || !photos.length) {
+        throw new Error("Заполните название события, храм и дату. Добавьте хотя бы одну фотографию.");
+      }
+      const previousRevision = activeReport?.revision ?? null;
+      const report = {
+        id: activeReport?.id || photoLibrary.newId(), revision: photoLibrary.newId(),
+        event, temple: place, date: date.value, template: Number(template.value),
+        photos: await Promise.all(photos.map(async ({ image, name, zoom, x, y, blob }) =>
+          ({ name, zoom, x, y, blob: blob || await imageBlob(image) }))),
+        cover: await makeCover(photos[0].image)
+      };
+      try {
+        await photoLibrary.save(database, report, previousRevision);
+      } catch (error) {
+        if (previousRevision && error.name === "ConstraintError") {
+          activeReport = null;
+          saveButton.textContent = "Сохранить как новый фотоотчёт";
+        }
+        throw error;
+      }
+      activeReport = report;
+      dirty = false;
+      photos.forEach((photo, index) => { photo.blob = report.photos[index].blob; });
+      editorStatus.textContent = "Фотоотчёт сохранён на устройстве.";
+      await renderLibrary();
+    }, editorStatus));
+
+    backupButton.addEventListener("click", () => perform(async () => {
+      const count = await photoLibrary.backup(database);
+      libraryStatus.textContent = `Фотоотчётов в резервной копии: ${count}.`;
+    }));
+    restoreButton.addEventListener("click", () => restoreFile.click());
+    restoreFile.addEventListener("change", () => {
+      const [file] = restoreFile.files;
+      restoreFile.value = "";
+      if (!file) return;
+      perform(async () => {
+        const { added, skipped } = await photoLibrary.restore(database, file, async (blob, first) => {
+          const photo = await loadPhoto(blob);
+          try {
+            return first ? await makeCover(photo.image) : null;
+          } finally {
+            releasePhoto(photo);
+          }
+        });
+        await renderLibrary();
+        libraryStatus.textContent = `Добавлено: ${added}. Совпадений пропущено: ${skipped}.`;
+      });
+    });
+
+    photoLibrary.open().then(async (opened) => {
+      database = opened;
+      database.onversionchange = () => database.close();
+      await renderLibrary();
+      setWorking(false);
+    }).catch(() => {
+      // The generator and PNG export remain available when browser storage is blocked.
+      openReport();
+      backButton.hidden = saveButton.hidden = true;
+      settings.disabled = false;
+      editorStatus.textContent = "Хранилище недоступно. Можно подготовить и скачать PNG.";
+    });
+
   }
 
   setup();
