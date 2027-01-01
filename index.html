@@ -3,15 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="application-version" content="0.6">
   <meta name="theme-color" content="#f4ede0">
   <meta name="description" content="Мой приход — приложение Оленинского прихода и генератор афиш богослужений">
   <title>Мой приход</title>
-  <link rel="icon" href="assets/parish-logo.png" type="image/png" sizes="1254x1254">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="icon" href="favicon.ico" type="image/x-icon" sizes="16x16 32x32 48x48">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180">
+  <link rel="manifest" href="manifest.webmanifest?v=0.6-release">
+  <link rel="stylesheet" href="styles.css?v=0.6-release">
   <script src="app.js?v=8" defer></script>
-  <script src="notebook.js?v=2" defer></script>
-  <script src="photo-reports.js?v=1" defer></script>
+  <script src="notebook.js?v=0.6" defer></script>
+  <script src="calendar.js?v=0.6" defer></script>
+  <script src="photo-library.js?v=0.6" defer></script>
+  <script src="photo-reports.js?v=0.6" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
@@ -21,6 +25,14 @@
     <symbol id="icon-calendar" viewBox="0 0 24 24">
       <rect x="3" y="5" width="18" height="16" rx="2"/>
       <path d="M7 3v4m10-4v4M3 10h18m-14 5h4m-4 3h7"/>
+    </symbol>
+    <symbol id="icon-schedule" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="16" rx="2"/>
+      <path d="M7 3v4m10-4v4M3 10h18m-14 4h3m-3 3h3m6-4v5m-2.5-2.5h5"/>
+    </symbol>
+    <symbol id="icon-church-calendar" viewBox="0 0 24 24">
+      <rect x="3" y="5" width="18" height="16" rx="2"/>
+      <path d="M7 3v4m10-4v4M3 9h18m-9 2v8m-3-5h6"/>
     </symbol>
     <symbol id="icon-notebook" viewBox="0 0 24 24">
       <rect x="5" y="3" width="15" height="18" rx="2"/>
@@ -38,39 +50,53 @@
 
   <main class="workspace">
     <section id="home" class="view" aria-labelledby="home-heading">
-      <header class="hero">
-        <div class="hero-copy">
+      <header class="parish-header">
+        <svg class="parish-mark" viewBox="0 0 144 88" aria-hidden="true" focusable="false">
+          <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M72 4v18m-6-12h12m-9 5 6 2M35 21v14m-5-9h10m69-5v14m-5-9h10"/>
+            <path d="M64 46c-14-10-2-17 8-24 10 7 22 14 8 24m-18 0h20m-18 1v19m16-19v19"/>
+            <path d="M29 56c-10-8-2-14 6-21 8 7 16 13 6 21m-14 0h16m-14 1v10m12-10v10"/>
+            <path d="M103 56c-10-8-2-14 6-21 8 7 16 13 6 21m-14 0h16m-14 1v10m12-10v10"/>
+            <path d="M13 81h118M20 81V73l15-6h21m32 0h21l15 6v8M56 81V68l16-9 16 9v13"/>
+            <path d="M31 81v-6a4 4 0 0 1 8 0v6m66 0v-6a4 4 0 0 1 8 0v6m-47 0v-8a6 6 0 0 1 12 0v8"/>
+          </g>
+        </svg>
+        <div>
           <h1 id="home-heading" tabindex="-1">Мой приход</h1>
-        </div>
-        <div class="hero-art">
-          <img id="parish-logo" src="assets/parish-logo.png" width="1254" height="1254"
-            alt="Логотип прихода">
+          <p>Оленинское благочиние</p>
         </div>
       </header>
+      <a class="calendar-banner" href="#calendar">
+        <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg></span>
+        <span class="banner-copy">
+          <time id="today-date"></time>
+          <strong id="today-event">Загружаем календарь…</strong>
+        </span>
+        <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
+      </a>
 
-      <section class="sections" aria-labelledby="sections-heading">
-        <h2 id="sections-heading">Разделы</h2>
-        <div class="section-grid">
-          <a class="section-card section-card-primary" href="#services">
-            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg></span>
-            <h3>Расписание богослужений</h3>
-            <p>Подготовьте афишу с расписанием для Оленина или Молодого Туда.</p>
-            <span class="card-action">Открыть генератор <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></span>
-          </a>
-          <a class="section-card" href="#notebook">
-            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-notebook"/></svg></span>
-            <h3>Приходские заметки</h3>
-            <p>Важные записи, планы и текущие дела прихода</p>
-            <span class="card-action">Открыть заметки <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></span>
-          </a>
-          <a class="section-card" href="#photos">
-            <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-photos"/></svg></span>
-            <h3>Приходские фотоотчёты</h3>
-            <p>Соберите фотоотчёт из снимков богослужений и приходских событий.</p>
-            <span class="card-action">Создать фотоотчёт <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></span>
-          </a>
-        </div>
-      </section>
+      <nav class="section-grid" aria-label="Разделы приложения">
+        <a class="section-card" href="#services">
+          <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-schedule"/></svg></span>
+          <span class="section-copy"><strong>Расписание богослужений</strong><span>Составить и скачать афишу</span></span>
+          <svg class="icon section-arrow" aria-hidden="true"><use href="#icon-arrow"/></svg>
+        </a>
+        <a class="section-card" href="#photos">
+          <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-photos"/></svg></span>
+          <span class="section-copy"><strong>Фотоотчёты</strong><span>Собрать и сохранить фотографии события</span></span>
+          <svg class="icon section-arrow" aria-hidden="true"><use href="#icon-arrow"/></svg>
+        </a>
+        <a class="section-card" href="#notebook">
+          <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-notebook"/></svg></span>
+          <span class="section-copy"><strong>Приходские заметки</strong><span>Записи, проповеди и текущие дела</span></span>
+          <svg class="icon section-arrow" aria-hidden="true"><use href="#icon-arrow"/></svg>
+        </a>
+        <a class="section-card" href="#calendar">
+          <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-church-calendar"/></svg></span>
+          <span class="section-copy"><strong>Православный календарь</strong><span>Праздники, посты и дни памяти</span></span>
+          <svg class="icon section-arrow" aria-hidden="true"><use href="#icon-arrow"/></svg>
+        </a>
+      </nav>
     </section>
 
     <section id="services" class="view" aria-labelledby="services-heading">
@@ -143,6 +169,15 @@
           <fieldset id="notes-controls" disabled>
             <button type="button" class="note-button note-button-primary" id="note-new">Новая заметка</button>
             <div class="field">
+              <label for="notes-folder">Папки</label>
+              <select id="notes-folder"></select>
+            </div>
+            <div class="note-actions folder-actions">
+              <button type="button" class="note-button" id="folder-new">Новая папка</button>
+              <button type="button" class="note-button" id="folder-rename" hidden>Переименовать</button>
+              <button type="button" class="note-button note-button-danger" id="folder-delete" hidden>Удалить папку</button>
+            </div>
+            <div class="field">
               <label for="notes-search">Поиск по заметкам</label>
               <input id="notes-search" type="search" placeholder="Заголовок или текст">
             </div>
@@ -177,6 +212,10 @@
             <label for="note-text">Текст заметки</label>
             <textarea id="note-text" rows="9" spellcheck="true"></textarea>
           </div>
+          <div class="field">
+            <label for="note-folder">Папка заметки</label>
+            <select id="note-folder"></select>
+          </div>
           <div class="note-metadata hint">
             <p>Создана <time id="note-created"></time></p>
             <p>Изменена <time id="note-updated"></time></p>
@@ -196,23 +235,44 @@
 
     <section id="photos" class="view" aria-labelledby="photos-heading">
       <header class="page-header">
-        <h1 id="photos-heading" tabindex="-1">Приходские фотоотчёты</h1>
+        <h1 id="photos-heading" tabindex="-1">Фотоотчёты</h1>
       </header>
-      <div class="editor">
+      <section id="photo-library" class="panel photo-library" aria-labelledby="photo-library-heading">
+        <h2 id="photo-library-heading">Сохранённые фотоотчёты</h2>
+        <div class="note-actions">
+          <button type="button" class="note-button note-button-primary" id="photo-new" disabled>Новый фотоотчёт</button>
+          <button type="button" class="note-button" id="photo-backup" disabled>Скачать резервную копию</button>
+          <button type="button" class="note-button" id="photo-restore" disabled>Восстановить из JSON</button>
+          <input id="photo-backup-file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <p class="hint" id="photo-library-status" role="status"></p>
+        <ul class="report-grid" id="photo-library-list"></ul>
+      </section>
+      <div class="editor" id="photo-editor" hidden>
         <section class="panel" aria-labelledby="photo-settings-heading">
-          <h2 id="photo-settings-heading">Настройки фотоотчёта</h2>
+          <h2 id="photo-settings-heading" tabindex="-1">Новый фотоотчёт</h2>
+          <div class="note-actions photo-editor-actions">
+            <button type="button" class="note-button" id="photo-back">К списку</button>
+            <button type="button" class="note-button" id="photo-edit" hidden>Редактировать</button>
+          </div>
+          <dl id="photo-details" hidden></dl>
           <fieldset id="photo-settings" class="photo-settings" disabled>
             <div class="field">
               <label for="photo-temple">Название храма</label>
-              <input id="photo-temple" type="text" maxlength="100">
+              <input id="photo-temple" type="text" maxlength="100" list="photo-temples" required>
+              <datalist id="photo-temples">
+                <option value="Оленино"></option>
+                <option value="Молодой Туд"></option>
+              </datalist>
             </div>
             <div class="field">
               <label for="photo-event">Название события</label>
-              <input id="photo-event" type="text" maxlength="140">
+              <input id="photo-event" type="text" maxlength="140" required>
             </div>
             <div class="field">
               <label for="photo-date">Дата события</label>
-              <input id="photo-date" type="date" max="9999-12-31">
+              <input id="photo-date" type="date" max="9999-12-31" required>
+              <p class="hint" id="photo-calendar-hint" hidden></p>
             </div>
             <div class="field">
               <label for="photo-template">Шаблон</label>
@@ -229,6 +289,7 @@
               <p class="hint" id="photo-count">Загрузите от 1 до 4 фотографий с устройства.</p>
               <p class="hint" id="photo-upload-status" role="status"></p>
             </div>
+            <button type="button" class="note-button note-button-primary" id="photo-save">Сохранить фотоотчёт</button>
           </fieldset>
           <p class="hint" id="photo-init-status" role="status"></p>
           <noscript><p class="hint">Для создания фотоотчёта включите JavaScript.</p></noscript>
@@ -280,6 +341,23 @@
         </section>
       </div>
     </section>
+    <section id="calendar" class="view" aria-labelledby="calendar-heading">
+      <header class="page-header">
+        <h1 id="calendar-heading" tabindex="-1">Православный календарь</h1>
+        <p>2027 год · новый стиль · московское время</p>
+      </header>
+      <div class="panel calendar-panel">
+        <div class="calendar-controls">
+          <div class="field">
+            <label for="calendar-month">Месяц</label>
+            <select id="calendar-month" disabled></select>
+          </div>
+          <button type="button" class="note-button" id="calendar-today" hidden>Сегодня</button>
+        </div>
+        <p class="hint" id="calendar-status" role="status"></p>
+        <ol class="calendar-days" id="calendar-days"></ol>
+      </div>
+    </section>
   </main>
 
   <nav class="bottom-nav" aria-label="Разделы приложения">
@@ -291,13 +369,17 @@
       <svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>
       <span>Расписание</span>
     </a>
-    <a href="#notebook">
-      <svg class="icon" aria-hidden="true"><use href="#icon-notebook"/></svg>
-      <span>Приходские заметки</span>
-    </a>
     <a href="#photos">
       <svg class="icon" aria-hidden="true"><use href="#icon-photos"/></svg>
       <span>Фотоотчёты</span>
+    </a>
+    <a href="#notebook">
+      <svg class="icon" aria-hidden="true"><use href="#icon-notebook"/></svg>
+      <span>Заметки</span>
+    </a>
+    <a href="#calendar">
+      <svg class="icon" aria-hidden="true"><use href="#icon-church-calendar"/></svg>
+      <span>Календарь</span>
     </a>
   </nav>
   <article class="note-print" id="note-print" hidden>
