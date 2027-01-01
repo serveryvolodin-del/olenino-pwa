@@ -1,6 +1,26 @@
 "use strict";
 
-const form = document.querySelector("#poster-form");
+const views = [...document.querySelectorAll("main > .view")];
+const navigationLinks = document.querySelectorAll(".bottom-nav a");
+
+function showView() {
+  const view = views.find((section) => `#${section.id}` === location.hash) ?? views[0];
+  for (const section of views) section.hidden = section !== view;
+  for (const link of navigationLinks) {
+    if (link.hash === `#${view.id}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  return view;
+}
+
+showView();
+window.addEventListener("hashchange", () => {
+  const view = showView();
+  view.querySelector("h1").focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+});
+
+const posterFields = document.querySelector("#poster-fields");
 const temple = document.querySelector("#temple");
 const titleField = document.querySelector("#poster-title");
 const scheduleField = document.querySelector("#schedule");
@@ -332,10 +352,12 @@ function loadArtwork() {
 }
 
 if (context) {
-  form.addEventListener("input", renderPoster);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (canDownload) downloadLink.click();
+  posterFields.addEventListener("input", renderPoster);
+  titleField.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing && canDownload) {
+      event.preventDefault();
+      downloadLink.click();
+    }
   });
   downloadLink.addEventListener("click", downloadPoster);
   downloadLink.addEventListener("keydown", (event) => {
