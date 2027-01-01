@@ -1,25 +1,36 @@
 "use strict";
 
 (() => {
-  const section = document.querySelector(".schedule-archive");
-  if (!section) return;
+  const archive = document.querySelector(".schedule-archive");
+  if (!archive) return;
 
+  const editor = document.querySelector("#schedule-editor");
+  const formHeading = document.querySelector("#form-heading");
+  const archiveHeading = document.querySelector("#schedule-archive-heading");
   const fields = document.querySelector("#poster-fields");
   const temple = document.querySelector("#temple");
   const title = document.querySelector("#poster-title");
+  const serviceDate = document.querySelector("#schedule-date");
   const schedule = document.querySelector("#schedule");
   const saveButton = document.querySelector("#schedule-save");
+  const editButton = document.querySelector("#schedule-edit");
   const newButton = document.querySelector("#schedule-new");
+  const archiveButton = document.querySelector("#schedule-archive-open");
+  const backButton = document.querySelector("#schedule-back");
   const saveStatus = document.querySelector("#schedule-save-status");
   const archiveStatus = document.querySelector("#schedule-archive-status");
   const archiveList = document.querySelector("#schedule-archive-list");
-  const dateFormat = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
+  const dayFormat = new Intl.DateTimeFormat("ru", { dateStyle: "long", timeZone: "UTC" });
+  const timestampFormat = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
 
   let database;
   let activeRecord = null;
   let busy = false;
+  let viewing = false;
 
-  const readFields = () => ({ temple: temple.value, title: title.value, schedule: schedule.value });
+  const readFields = () => ({
+    temple: temple.value, title: title.value, serviceDate: serviceDate.value, schedule: schedule.value
+  });
   let baseline = readFields();
 
   function openDatabase() {
@@ -49,18 +60,37 @@
     });
   }
 
-  function setWorking(value) {
-    busy = value;
-    saveButton.disabled = value || !database;
-    newButton.disabled = value;
-    archiveList.inert = value;
-    temple.disabled = value;
-    title.readOnly = schedule.readOnly = value;
+  const getRecord = (id) => query("readonly", (store) => store.get(id));
+
+  function changeRecord(record, change) {
+    return query("readwrite", (store, abort) => {
+      const request = store.get(record.id);
+      request.onsuccess = () => {
+        if (request.result?.revision !== record.revision) {
+          abort("Расписание изменилось в другой вкладке. Откройте свежую запись из архива.");
+          return;
+        }
+        change(store);
+      };
+      return request;
+    });
+  }
+
+  function syncControls() {
+    saveButton.hidden = viewing;
+    saveButton.disabled = busy || !database;
+    editButton.hidden = !viewing;
+    editButton.disabled = busy;
+    newButton.disabled = archiveButton.disabled = backButton.disabled = busy;
+    archiveList.inert = busy;
+    temple.disabled = busy || viewing;
+    title.readOnly = serviceDate.readOnly = schedule.readOnly = busy || viewing;
   }
 
   async function perform(action, status) {
     if (busy || !database) return;
-    setWorking(true);
+    busy = true;
+    syncControls();
     status.textContent = "";
     try {
       await action();
@@ -68,23 +98,62 @@
       status.textContent = error.name === "QuotaExceededError" ? "Хранилище заполнено."
         : error.message || "Не удалось выполнить действие.";
     } finally {
-      setWorking(false);
+      busy = false;
+      syncControls();
     }
   }
 
-  function canReplaceEditor() {
+  function hasDraft() {
     const current = readFields();
-    return Object.keys(current).every((key) => current[key] === baseline[key])
-      || window.confirm("Открыть другое расписание? Несохранённые изменения будут потеряны.");
+    return Object.keys(current).some((key) => current[key] !== baseline[key]);
   }
 
-  function fillEditor(record) {
+  function canReplaceEditor() {
+    return !hasDraft() || window.confirm("Открыть другое расписание? Несохранённые изменения будут потеряны.");
+  }
+
+  function setMode(readOnly) {
+    viewing = readOnly;
+    formHeading.textContent = viewing ? "Просмотр расписания"
+      : activeRecord ? "Редактирование расписания" : "Составление расписания";
+    syncControls();
+  }
+
+  function fillEditor(record, readOnly = false) {
     temple.value = record?.temple ?? temple.value;
     title.value = record?.title ?? "";
+    serviceDate.value = record?.serviceDate ?? "";
     schedule.value = record?.schedule ?? "";
     baseline = readFields();
-    activeRecord = record;
+    activeRecord = record?.id ? record : null;
+    if (record && !activeRecord) baseline = { ...baseline, title: "" };
+    setMode(readOnly);
     fields.dispatchEvent(new Event("input"));
+  }
+
+  function showEditor() {
+    archive.hidden = true;
+    editor.hidden = false;
+    formHeading.focus();
+  }
+
+  function timestamp(label, value, format, parsed) {
+    const row = document.createElement("span");
+    const time = document.createElement("time");
+    time.dateTime = value;
+    time.textContent = format.format(parsed);
+    row.append(label, time);
+    return row;
+  }
+
+  function actionButton(label, titleText, handler, danger = false) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = danger ? "note-button note-button-danger" : "note-button";
+    button.textContent = label;
+    button.setAttribute("aria-label", `${label} «${titleText}»`);
+    button.addEventListener("click", handler);
+    return button;
   }
 
   async function renderArchive() {
@@ -92,92 +161,181 @@
     records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id);
     archiveList.replaceChildren(...records.map((record) => {
       const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "note-list-item";
+      item.className = "report-card";
+      item.dataset.scheduleId = String(record.id);
+      const titleText = record.title.trim();
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "report-open";
+      open.setAttribute("aria-label", `Открыть «${titleText}»`);
       const label = document.createElement("strong");
-      label.textContent = record.title.trim();
-      const meta = document.createElement("span");
-      const templeName = [...temple.options].find((option) => option.value === record.temple)?.text;
-      meta.textContent = `${templeName} · ${dateFormat.format(new Date(record.updatedAt))}`;
-      button.append(label, meta);
-      button.addEventListener("click", async () => {
-        if (busy || !canReplaceEditor()) return;
-        let opened = false;
-        await perform(async () => {
-          const current = await query("readonly", (store) => store.get(record.id));
-          if (!current) throw new Error("Расписание больше не доступно.");
-          fillEditor(current);
-          saveStatus.textContent = "Расписание открыто из архива.";
-          opened = true;
-        }, archiveStatus);
-        if (opened) title.focus();
-      });
-      item.append(button);
+      label.textContent = titleText;
+      const place = document.createElement("span");
+      place.textContent = [...temple.options].find((option) => option.value === record.temple)?.text
+        || record.temple;
+      open.append(label, place);
+      if (record.serviceDate) {
+        open.append(timestamp("Богослужение — ", record.serviceDate, dayFormat,
+          new Date(`${record.serviceDate}T00:00:00Z`)));
+      } else {
+        const missing = document.createElement("span");
+        missing.textContent = "Дата богослужения не указана";
+        open.append(missing);
+      }
+      open.append(timestamp("Сохранено — ", record.updatedAt, timestampFormat, new Date(record.updatedAt)));
+      open.addEventListener("click", () => openSaved(record.id));
+      const actions = document.createElement("div");
+      actions.className = "note-actions";
+      actions.append(
+        actionButton("Дублировать", titleText, () => duplicate(record.id)),
+        actionButton("Удалить", titleText, () => remove(record), true)
+      );
+      item.append(open, actions);
       return item;
     }));
     archiveStatus.textContent = records.length ? "" : "Сохранённых расписаний пока нет.";
   }
 
+  async function refreshArchive() {
+    try {
+      await renderArchive();
+      return true;
+    } catch {
+      archiveStatus.textContent = "Не удалось загрузить список расписаний. Попробуйте открыть архив снова.";
+      return false;
+    }
+  }
+
+  async function openSaved(id) {
+    if (busy || !canReplaceEditor()) return;
+    await perform(async () => {
+      const record = await getRecord(id);
+      if (!record) throw new Error("Расписание больше не доступно.");
+      fillEditor(record, true);
+      showEditor();
+    }, archiveStatus);
+  }
+
+  async function duplicate(id) {
+    if (busy || !canReplaceEditor()) return;
+    await perform(async () => {
+      const source = await getRecord(id);
+      if (!source) throw new Error("Расписание больше не доступно.");
+      const suffix = " — копия";
+      const copyTitle = source.title.trim().slice(0, title.maxLength - suffix.length)
+        .replace(/[\uD800-\uDBFF]$/u, "").trimEnd() + suffix;
+      const copy = {
+        temple: source.temple, title: copyTitle,
+        serviceDate: source.serviceDate ?? "", schedule: source.schedule
+      };
+
+      if (copy.serviceDate) {
+        copy.revision = 1;
+        copy.updatedAt = new Date().toISOString();
+        copy.id = await query("readwrite", (store) => store.add(copy));
+        fillEditor(copy);
+        saveStatus.textContent = "Копия сохранена в архиве. Её можно редактировать.";
+      } else {
+        // Old records have no archive date. Let the user supply it before saving the copy.
+        fillEditor(copy);
+        saveStatus.textContent = "Укажите дату богослужения и сохраните копию.";
+      }
+      showEditor();
+    }, archiveStatus);
+  }
+
+  async function remove(record) {
+    if (busy || !window.confirm(`Удалить расписание «${record.title.trim()}» из архива?`)) return;
+    await perform(async () => {
+      await changeRecord(record, (store) => store.delete(record.id));
+      const deletingOpenRecord = activeRecord?.id === record.id;
+      if (deletingOpenRecord) {
+        if (hasDraft()) {
+          activeRecord = null;
+          setMode(false);
+          saveStatus.textContent = "Изменения остались в редакторе. Их можно сохранить как новое расписание.";
+        } else {
+          fillEditor(null);
+        }
+      }
+      const refreshed = await refreshArchive();
+      archiveStatus.textContent = refreshed ? "Расписание удалено из архива."
+        : `Расписание удалено. ${archiveStatus.textContent}`;
+      archiveHeading.focus();
+    }, archiveStatus);
+  }
+
   fields.addEventListener("input", () => { saveStatus.textContent = ""; });
 
+  archiveButton.addEventListener("click", () => {
+    editor.hidden = true;
+    archive.hidden = false;
+    archiveHeading.focus();
+    if (database) perform(refreshArchive, archiveStatus);
+  });
+
+  backButton.addEventListener("click", showEditor);
   newButton.addEventListener("click", () => {
     if (busy || !canReplaceEditor()) return;
     fillEditor(null);
+    showEditor();
+    title.focus();
+  });
+  editButton.addEventListener("click", () => {
+    setMode(false);
     title.focus();
   });
 
-  saveButton.addEventListener("click", () => perform(async () => {
+  window.addEventListener("beforeunload", (event) => {
+    if (!hasDraft()) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
+  saveButton.addEventListener("click", () => {
+    if (viewing || busy || !database) return;
     const draft = readFields();
     if (!draft.title.trim() || !draft.schedule.trim()) {
-      throw new Error("Заполните заголовок и расписание, чтобы сохранить запись.");
+      saveStatus.textContent = "Заполните заголовок и текст расписания.";
+      return;
+    }
+    if (!serviceDate.validity.valid) {
+      saveStatus.textContent = "Выберите дату богослужения для архива.";
+      serviceDate.focus();
+      serviceDate.reportValidity();
+      return;
     }
 
-    const previous = activeRecord;
-    const record = {
-      ...draft, revision: (previous?.revision ?? 0) + 1, updatedAt: new Date().toISOString()
-    };
-    if (previous) {
-      record.id = previous.id;
-      await query("readwrite", (store, abort) => {
-        const request = store.get(record.id);
-        request.onsuccess = () => {
-          if (request.result?.revision !== previous.revision) {
-            abort("Расписание изменилось в другой вкладке. Скопируйте свой текст и откройте запись заново.");
-            return;
-          }
-          store.put(record);
-        };
-        return request;
-      });
-    } else {
-      record.id = await query("readwrite", (store) => store.add(record));
-    }
+    perform(async () => {
+      const previous = activeRecord;
+      const record = {
+        ...draft, revision: (previous?.revision ?? 0) + 1, updatedAt: new Date().toISOString()
+      };
+      if (previous) {
+        record.id = previous.id;
+        await changeRecord(previous, (store) => store.put(record));
+      } else {
+        record.id = await query("readwrite", (store) => store.add(record));
+      }
+      activeRecord = record;
+      baseline = draft;
+      setMode(false);
+      saveStatus.textContent = previous ? "Расписание обновлено в архиве." : "Расписание сохранено в архиве.";
+      await refreshArchive();
+    }, saveStatus);
+  });
 
-    activeRecord = record;
-    baseline = draft;
-    saveStatus.textContent = previous ? "Расписание обновлено в архиве." : "Расписание сохранено в архиве.";
-    try {
-      await renderArchive();
-    } catch {
-      archiveStatus.textContent = "Не удалось обновить архив. Обновите страницу.";
-    }
-  }, saveStatus));
-
-  openDatabase().then(async (opened) => {
+  openDatabase().then((opened) => {
     database = opened;
     opened.onversionchange = () => {
       opened.close();
       database = null;
-      saveButton.disabled = true;
+      syncControls();
       archiveStatus.textContent = "Хранилище обновлено. Перезагрузите страницу.";
     };
-    await renderArchive();
-    setWorking(false);
+    syncControls();
+    if (!archive.hidden) perform(refreshArchive, archiveStatus);
   }).catch((error) => {
-    database?.close();
-    database = null;
-    saveButton.disabled = true;
     archiveStatus.textContent = "Архив недоступен. Вы можете подготовить и скачать PNG.";
     if (error.message.includes("другие вкладки")) archiveStatus.textContent += ` ${error.message}`;
   });

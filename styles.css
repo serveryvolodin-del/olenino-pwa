@@ -730,18 +730,39 @@ textarea {
   margin-top: 18px;
 }
 
-.schedule-archive {
+.schedule-archive:not([hidden]) {
   display: grid;
-  justify-items: start;
-  gap: 12px;
-  margin-top: 20px;
+  gap: 16px;
 }
 
-.schedule-archive .notes-list {
-  width: 100%;
+.schedule-actions {
+  margin-top: 14px;
+}
+
+#schedule-archive-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+}
+
+.schedule-archive .report-card {
+  justify-content: space-between;
+  padding: 14px;
+}
+
+.schedule-archive .report-open {
+  position: relative;
+  padding-inline-end: 20px;
+}
+
+.schedule-archive .report-open::after {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  color: var(--accent);
+  content: "→";
 }
 
 #schedule-archive-status:empty,
+#schedule-archive-list:empty,
 #schedule-save-status:empty,
 #services #export-status:empty {
   display: none;
