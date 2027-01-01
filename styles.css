@@ -730,6 +730,23 @@ textarea {
   margin-top: 18px;
 }
 
+.schedule-archive {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.schedule-archive .notes-list {
+  width: 100%;
+}
+
+#schedule-archive-status:empty,
+#schedule-save-status:empty,
+#services #export-status:empty {
+  display: none;
+}
+
 .photo-library {
   display: grid;
   gap: 16px;

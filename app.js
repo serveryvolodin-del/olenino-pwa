@@ -312,9 +312,10 @@ function downloadPoster(event) {
     return;
   }
 
+  const filename = `afisha-${temple.value}.png`;
   downloadLink.href = png;
-  downloadLink.download = `afisha-${temple.value}.png`;
-  exportStatus.textContent = "Если файл не появился в загрузках, откройте PNG ниже и сохраните изображение вручную.";
+  downloadLink.download = filename;
+  exportStatus.textContent = `Проверьте «Загрузки» браузера. Имя файла — ${filename}. PNG также можно сохранить вручную ниже.`;
 }
 
 function loadArtwork() {
@@ -353,17 +354,11 @@ function loadArtwork() {
 
 if (context) {
   posterFields.addEventListener("input", renderPoster);
-  titleField.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing && canDownload) {
-      event.preventDefault();
-      downloadLink.click();
-    }
-  });
   downloadLink.addEventListener("click", downloadPoster);
   downloadLink.addEventListener("keydown", (event) => {
     if (event.key === " ") {
       event.preventDefault();
-      downloadLink.click();
+      if (!event.repeat) downloadLink.click();
     }
   });
   renderPoster();

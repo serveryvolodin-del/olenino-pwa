@@ -9,13 +9,14 @@
   <title>Мой приход</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180">
-  <link rel="manifest" href="manifest.webmanifest?v=0.6.1-home-layout">
-  <link rel="stylesheet" href="styles.css?v=0.6.1-home-layout">
-  <script src="app.js?v=8" defer></script>
+  <link rel="manifest" href="manifest.webmanifest?v=0.6.1-editor-archive">
+  <link rel="stylesheet" href="styles.css?v=0.6.1-editor-archive">
+  <script src="app.js?v=0.6.1-editor-archive" defer></script>
+  <script src="schedule-archive.js?v=0.6.1-editor-archive" defer></script>
   <script src="notebook.js?v=0.6" defer></script>
   <script src="calendar.js?v=0.6" defer></script>
   <script src="photo-library.js?v=0.6" defer></script>
-  <script src="photo-reports.js?v=0.6" defer></script>
+  <script src="photo-reports.js?v=0.6.1-editor-archive" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
@@ -138,7 +139,11 @@
             </div>
 
             <div class="export">
-              <a id="download" download aria-disabled="true">Скачать PNG</a>
+              <div class="note-actions">
+                <button type="button" class="note-button note-button-primary" id="schedule-save" disabled>Сохранить</button>
+                <a id="download" download aria-disabled="true">Скачать PNG</a>
+              </div>
+              <p class="hint" id="schedule-save-status" role="status"></p>
               <p class="hint" id="export-status" role="status"></p>
               <details id="export-help" hidden>
                 <summary>Показать PNG для ручного сохранения</summary>
@@ -162,6 +167,12 @@
           <noscript><p class="preview-error">Для предпросмотра и скачивания PNG включите JavaScript.</p></noscript>
         </section>
       </div>
+      <section class="panel schedule-archive" aria-labelledby="schedule-archive-heading">
+        <h2 id="schedule-archive-heading">Архив расписаний</h2>
+        <button type="button" class="note-button" id="schedule-new">Новое расписание</button>
+        <p class="hint" id="schedule-archive-status" role="status"></p>
+        <ul class="notes-list" id="schedule-archive-list" aria-label="Сохранённые расписания"></ul>
+      </section>
     </section>
 
     <section id="notebook" class="view" aria-labelledby="notebook-heading">
@@ -295,7 +306,7 @@
               <p class="hint" id="photo-count">Загрузите от 1 до 4 фотографий с устройства.</p>
               <p class="hint" id="photo-upload-status" role="status"></p>
             </div>
-            <button type="button" class="note-button note-button-primary" id="photo-save">Сохранить фотоотчёт</button>
+            <button type="button" class="note-button note-button-primary" id="photo-save">Сохранить</button>
           </fieldset>
           <p class="hint" id="photo-init-status" role="status"></p>
           <noscript><p class="hint">Для создания фотоотчёта включите JavaScript.</p></noscript>
