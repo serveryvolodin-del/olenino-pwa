@@ -79,25 +79,9 @@ p {
   padding: clamp(28px, 5.3vw, 72px);
 }
 
-.parish-name {
-  color: var(--accent);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
 .hero h1 {
-  margin-block: 14px 16px;
   font: normal clamp(2.6rem, 6vw, 5.4rem)/1.02 var(--serif);
   letter-spacing: -0.035em;
-}
-
-.hero-description {
-  max-width: 32ch;
-  color: var(--muted);
-  font-size: clamp(0.95rem, 1.8vw, 1.09rem);
-  line-height: 1.55;
 }
 
 .hero-art {
@@ -626,16 +610,6 @@ textarea {
 
   .hero h1 {
     font-size: clamp(1.92rem, 7.7vw, 2.58rem);
-    margin-block: 8px;
-  }
-
-  .parish-name {
-    font-size: 0.63rem;
-    letter-spacing: 0.08em;
-  }
-
-  .hero-description {
-    font-size: 0.87rem;
   }
 
   .hero-art {

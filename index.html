@@ -8,7 +8,7 @@
   <title>Мой приход</title>
   <link rel="icon" href="assets/parish-logo.png" type="image/png" sizes="1254x1254">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
   <script src="app.js?v=7" defer></script>
   <script src="notebook.js?v=1" defer></script>
 </head>
@@ -39,9 +39,7 @@
     <section id="home" class="view" aria-labelledby="home-heading">
       <header class="hero">
         <div class="hero-copy">
-          <p class="parish-name">Оленинский приход</p>
           <h1 id="home-heading" tabindex="-1">Мой приход</h1>
-          <p class="hero-description">Храм Новомучеников и Исповедников Русских</p>
         </div>
         <div class="hero-art">
           <img id="parish-logo" src="assets/parish-logo.png" width="1254" height="1254"
@@ -60,9 +58,9 @@
           </a>
           <a class="section-card" href="#notebook">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-notebook"/></svg></span>
-            <h3>Записная книжка священника</h3>
-            <p>Приходские заметки с поиском и закреплением важных записей.</p>
-            <span class="card-action">Открыть книжку <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></span>
+            <h3>Приходские заметки</h3>
+            <p>Важные записи, планы и текущие дела прихода</p>
+            <span class="card-action">Открыть заметки <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></span>
           </a>
           <a class="section-card" href="#photos">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-photos"/></svg></span>
@@ -135,8 +133,8 @@
 
     <section id="notebook" class="view" aria-labelledby="notebook-heading">
       <header class="page-header">
-        <h1 id="notebook-heading" tabindex="-1">Записная книжка священника</h1>
-        <p>Заметки хранятся в этом браузере на вашем устройстве.</p>
+        <h1 id="notebook-heading" tabindex="-1">Приходские заметки</h1>
+        <p>Важные записи, планы и текущие дела прихода</p>
       </header>
       <div class="notebook-layout">
         <section class="panel notes-sidebar" aria-labelledby="notes-list-heading">
@@ -156,7 +154,7 @@
                 <button type="button" class="note-button" id="notes-export">Скачать JSON</button>
                 <button type="button" class="note-button" id="notes-restore">Восстановить из JSON</button>
               </div>
-              <p class="hint">Восстановление добавляет записи к имеющимся. JSON содержит полный текст заметок.</p>
+              <p class="hint">Заметки хранятся в этом браузере на вашем устройстве. Восстановление добавляет записи к имеющимся. JSON содержит полный текст заметок.</p>
               <input id="notes-txt-file" type="file" accept=".txt,text/plain" multiple hidden>
               <input id="notes-json-file" type="file" accept=".json,application/json" hidden>
             </details>
@@ -213,9 +211,9 @@
       <svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>
       <span>Расписание</span>
     </a>
-    <a href="#notebook" aria-label="Записная книжка священника">
+    <a href="#notebook">
       <svg class="icon" aria-hidden="true"><use href="#icon-notebook"/></svg>
-      <span>Записная книжка</span>
+      <span>Приходские заметки</span>
     </a>
     <a href="#photos">
       <svg class="icon" aria-hidden="true"><use href="#icon-photos"/></svg>
