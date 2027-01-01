@@ -1,8 +1,8 @@
 "use strict";
 
 const cachePrefix = `olenino-pwa:${self.registration.scope}`;
-const cacheName = `${cachePrefix}v7`;
-const shell = ["./", "./index.html", "./styles.css?v=7", "./app.js?v=7", "./manifest.webmanifest",
+const cacheName = `${cachePrefix}v8`;
+const shell = ["./", "./index.html", "./styles.css?v=8", "./app.js?v=7", "./notebook.js?v=1", "./manifest.webmanifest",
   "./assets/parish-logo.png", "./assets/olenino-cover.png?v=5", "./assets/molodoy-tud.png"];
 const shellUrls = new Set(shell.map((path) => new URL(path, self.registration.scope).href));
 

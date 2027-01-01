@@ -8,8 +8,9 @@
   <title>Мой приход</title>
   <link rel="icon" href="assets/parish-logo.png" type="image/png" sizes="1254x1254">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
   <script src="app.js?v=7" defer></script>
+  <script src="notebook.js?v=1" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
@@ -60,8 +61,8 @@
           <a class="section-card" href="#notebook">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-notebook"/></svg></span>
             <h3>Записная книжка священника</h3>
-            <p>Место для приходских заметок и напоминаний.</p>
-            <span class="development-status">В разработке</span>
+            <p>Приходские заметки с поиском и закреплением важных записей.</p>
+            <span class="card-action">Открыть книжку <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></span>
           </a>
           <a class="section-card" href="#photos">
             <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-photos"/></svg></span>
@@ -133,10 +134,64 @@
     </section>
 
     <section id="notebook" class="view" aria-labelledby="notebook-heading">
-      <div class="panel pending-panel">
-        <span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#icon-notebook"/></svg></span>
+      <header class="page-header">
         <h1 id="notebook-heading" tabindex="-1">Записная книжка священника</h1>
-        <p>Раздел в разработке. Здесь появится место для приходских заметок и напоминаний.</p>
+        <p>Заметки хранятся в этом браузере на вашем устройстве.</p>
+      </header>
+      <div class="notebook-layout">
+        <section class="panel notes-sidebar" aria-labelledby="notes-list-heading">
+          <h2 id="notes-list-heading">Заметки</h2>
+          <fieldset id="notes-controls" disabled>
+            <button type="button" class="note-button note-button-primary" id="note-new">Новая заметка</button>
+            <div class="field">
+              <label for="notes-search">Поиск по заметкам</label>
+              <input id="notes-search" type="search" placeholder="Заголовок или текст">
+            </div>
+            <p class="hint" id="notes-empty" hidden></p>
+            <ul id="notes-list" class="notes-list" aria-label="Список заметок"></ul>
+            <details class="notes-files">
+              <summary>Импорт и резервная копия</summary>
+              <div class="note-actions">
+                <button type="button" class="note-button" id="notes-import">Импорт TXT</button>
+                <button type="button" class="note-button" id="notes-export">Скачать JSON</button>
+                <button type="button" class="note-button" id="notes-restore">Восстановить из JSON</button>
+              </div>
+              <p class="hint">Восстановление добавляет записи к имеющимся. JSON содержит полный текст заметок.</p>
+              <input id="notes-txt-file" type="file" accept=".txt,text/plain" multiple hidden>
+              <input id="notes-json-file" type="file" accept=".json,application/json" hidden>
+            </details>
+          </fieldset>
+          <p class="hint notebook-status" id="notes-status" role="status"></p>
+          <noscript><p class="hint">Для работы с заметками включите JavaScript.</p></noscript>
+        </section>
+
+        <section class="panel note-editor" id="note-editor" aria-labelledby="note-editor-heading" hidden>
+          <div class="note-editor-header">
+            <h2 id="note-editor-heading" tabindex="-1">Редактор заметки</h2>
+            <button type="button" class="note-button" id="note-back">К списку</button>
+          </div>
+          <div class="field">
+            <label for="note-title">Заголовок</label>
+            <input id="note-title" type="text" placeholder="Без названия">
+          </div>
+          <div class="field">
+            <label for="note-text">Текст заметки</label>
+            <textarea id="note-text" rows="9" spellcheck="true"></textarea>
+          </div>
+          <div class="note-metadata hint">
+            <p>Создана <time id="note-created"></time></p>
+            <p>Изменена <time id="note-updated"></time></p>
+          </div>
+          <p class="hint" id="note-save-status" role="status"></p>
+          <button type="button" class="note-button" id="note-retry" hidden>Повторить сохранение</button>
+          <div class="note-actions">
+            <button type="button" class="note-button" id="note-pin" aria-pressed="false">Закрепить</button>
+            <button type="button" class="note-button" id="note-copy">Копировать текст</button>
+            <button type="button" class="note-button" id="note-print-button">Печать / PDF</button>
+            <button type="button" class="note-button note-button-danger" id="note-delete">Удалить</button>
+          </div>
+          <p class="hint" id="note-action-status" role="status"></p>
+        </section>
       </div>
     </section>
 
@@ -167,5 +222,10 @@
       <span>Фотоотчёты</span>
     </a>
   </nav>
+  <article class="note-print" id="note-print" hidden>
+    <h1></h1>
+    <p class="note-print-dates"></p>
+    <p class="note-print-text"></p>
+  </article>
 </body>
 </html>
