@@ -497,10 +497,9 @@
         if (!png.startsWith("data:image/png;")) throw new Error("Canvas не вернул PNG.");
         exportImage.src = png;
         exportHelp.hidden = false;
-        const filename = photoLibrary.validDate(date.value)
-          ? `prihodskoy-fotootchet-${date.value}.png` : "prihodskoy-fotootchet.png";
         download.href = png;
         if ("download" in download) {
+          const filename = pngFilename("Fotootchet", eventTitle.value);
           download.download = filename;
           exportStatus.textContent = `Проверьте «Загрузки» браузера. Имя файла — ${filename}. PNG также можно сохранить вручную ниже.`;
         } else {

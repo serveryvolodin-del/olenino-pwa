@@ -312,7 +312,7 @@ function downloadPoster(event) {
     return;
   }
 
-  const filename = `afisha-${temple.value}.png`;
+  const filename = pngFilename("Raspisanie", titleField.value);
   downloadLink.href = png;
   downloadLink.download = filename;
   exportStatus.textContent = `Проверьте «Загрузки» браузера. Имя файла — ${filename}. PNG также можно сохранить вручную ниже.`;
