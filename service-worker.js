@@ -1,7 +1,7 @@
 "use strict";
 
 const cachePrefix = `olenino-pwa:${self.registration.scope}`;
-const assetVersion = "0.6-release";
+const assetVersion = "0.6.1";
 const cacheName = `${cachePrefix}v${assetVersion}`;
 const htmlPath = `./index.html?v=${assetVersion}`;
 const shell = [
