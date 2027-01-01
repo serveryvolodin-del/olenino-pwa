@@ -265,7 +265,7 @@
     let drag = null;
 
     const frames = () => templates[Number(template.value) - 1];
-    const canExport = () => !loading && !busy && photos.length >= frames().length;
+    const canExport = () => !loading && photos.length >= frames().length;
 
     function reportData() {
       const parsed = new Date(`${date.value}T00:00:00Z`);
@@ -499,7 +499,9 @@
         exportHelp.hidden = false;
         download.href = png;
         if ("download" in download) {
-          exportStatus.textContent = "Если файл не появился в загрузках, сохраните изображение вручную.";
+          const filename = pngFilename("Fotootchet", eventTitle.value);
+          download.download = filename;
+          exportStatus.textContent = `Проверьте «Загрузки» браузера. Имя файла — ${filename}. PNG также можно сохранить вручную ниже.`;
         } else {
           event.preventDefault();
           exportHelp.open = true;
@@ -516,7 +518,7 @@
     download.addEventListener("keydown", (event) => {
       if (event.key === " ") {
         event.preventDefault();
-        download.click();
+        if (!event.repeat) download.click();
       }
     });
 
@@ -524,7 +526,8 @@
       busy = value;
       newButton.disabled = backupButton.disabled = restoreButton.disabled = value;
       libraryList.inert = value;
-      refresh();
+      settings.disabled = value;
+      backButton.disabled = crop.disabled = value || loading;
     }
 
     async function perform(action, status = libraryStatus) {
@@ -625,7 +628,7 @@
       }
       editor.hidden = false;
       library.hidden = true;
-      saveButton.textContent = "Сохранить фотоотчёт";
+      saveButton.textContent = "Сохранить";
       refresh();
       heading.focus();
     }
@@ -655,9 +658,9 @@
     });
 
     saveButton.addEventListener("click", () => perform(async () => {
-      const event = cleanText(eventTitle.value);
-      const place = cleanText(temple.value);
-      if (!event || !place || !photoLibrary.validDate(date.value) || !photos.length) {
+      const event = eventTitle.value;
+      const place = temple.value;
+      if (!event.trim() || !place.trim() || !photoLibrary.validDate(date.value) || !photos.length) {
         throw new Error("Заполните название события, храм и дату. Добавьте хотя бы одну фотографию.");
       }
       const previousRevision = activeReport?.revision ?? null;
@@ -680,8 +683,14 @@
       activeReport = report;
       dirty = false;
       photos.forEach((photo, index) => { photo.blob = report.photos[index].blob; });
-      editorStatus.textContent = "Фотоотчёт сохранён на устройстве.";
-      await renderLibrary();
+      saveButton.textContent = "Сохранить";
+      editorStatus.textContent = previousRevision ? "Фотоотчёт обновлён в архиве." : "Фотоотчёт сохранён в архиве.";
+      // Refresh beside the save result so a listing error does not invalidate a committed record.
+      try {
+        await renderLibrary();
+      } catch {
+        libraryStatus.textContent = "Не удалось обновить список фотоотчётов. Обновите страницу.";
+      }
     }, editorStatus));
 
     backupButton.addEventListener("click", () => perform(async () => {
