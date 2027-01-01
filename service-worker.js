@@ -1,7 +1,7 @@
 "use strict";
 
 const cachePrefix = `olenino-pwa:${self.registration.scope}`;
-const assetVersion = "0.6.1";
+const assetVersion = "0.6.1-home-layout";
 const cacheName = `${cachePrefix}v${assetVersion}`;
 const htmlPath = `./index.html?v=${assetVersion}`;
 const shell = [
@@ -11,7 +11,7 @@ const shell = [
   `./manifest.webmanifest?v=${assetVersion}`, "./favicon.ico", "./assets/apple-touch-icon.png",
   "./assets/app-icon-192.png", "./assets/app-icon-512.png",
   "./assets/app-icon-maskable-192.png", "./assets/app-icon-maskable-512.png",
-  "./assets/olenino-cover.png?v=5", "./assets/molodoy-tud.png"
+  "./assets/olenino-home-illustration.webp", "./assets/olenino-cover.png?v=5", "./assets/molodoy-tud.png"
 ];
 const rootUrl = self.registration.scope;
 const indexUrl = new URL("index.html", rootUrl).href;
