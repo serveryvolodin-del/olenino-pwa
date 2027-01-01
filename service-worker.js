@@ -1,11 +1,18 @@
 "use strict";
 
 const cachePrefix = `olenino-pwa:${self.registration.scope}`;
-const cacheName = `${cachePrefix}v11`;
-const shell = ["./", "./index.html", "./styles.css?v=11", "./app.js?v=8", "./notebook.js?v=2",
+const assetVersion = "0.5-rollback.1";
+const cacheName = `${cachePrefix}v${assetVersion}`;
+const htmlPath = `./index.html?v=${assetVersion}`;
+const shell = [
+  htmlPath, "./styles.css?v=11", "./app.js?v=8", `./notebook.js?v=${assetVersion}`,
   "./photo-reports.js?v=1", "./manifest.webmanifest",
-  "./assets/parish-logo.png", "./assets/olenino-cover.png?v=5", "./assets/molodoy-tud.png"];
-const shellUrls = new Set(shell.map((path) => new URL(path, self.registration.scope).href));
+  "./assets/parish-logo.png", "./assets/olenino-cover.png?v=5", "./assets/molodoy-tud.png"
+];
+const rootUrl = self.registration.scope;
+const indexUrl = new URL("index.html", rootUrl).href;
+const shellPage = new URL(htmlPath, rootUrl).href;
+const shellUrls = new Set(shell.map((path) => new URL(path, rootUrl).href));
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) =>
@@ -22,22 +29,14 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (!shellUrls.has(url.href)) url.search = "";
-  if (event.request.method !== "GET" || !shellUrls.has(url.href)) return;
-
+  // Keep the installed HTML and its versioned assets together while an update waits.
+  const path = new URL(url.pathname, url.origin).href;
+  const key = path === rootUrl || path === indexUrl ? shellPage : url.href;
+  if (!shellUrls.has(key)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    try {
-      const response = await fetch(event.request);
-      if (response.ok && response.type === "basic") {
-        await cache.put(url.href, response.clone());
-      }
-      return response;
-    } catch (error) {
-      const cached = await cache.match(url.href);
-      if (cached) return cached;
-      throw error;
-    }
+    return await cache.match(key) || fetch(event.request);
   })());
 });

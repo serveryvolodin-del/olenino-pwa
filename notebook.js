@@ -13,7 +13,7 @@
   function openDatabase() {
     const scope = new URL(".", location.href).pathname;
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(`my-parish-notebook:${scope}`, 1);
+      const request = indexedDB.open(`my-parish-notebook:${scope}`);
       request.onupgradeneeded = () => request.result.createObjectStore("notes", { keyPath: "id" });
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
