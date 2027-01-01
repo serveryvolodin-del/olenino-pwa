@@ -3,6 +3,11 @@
 (() => {
   const backupFormat = "my-parish-notes";
   const backupVersion = 1;
+  const maxBackupMiB = 8;
+  const maxBackupNotes = 2000;
+  const maxTextKiB = 256;
+  const maxTextBatchMiB = 4;
+  const maxTextFiles = 50;
   const dateFormat = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
 
   function openDatabase() {
@@ -60,6 +65,9 @@
     if (backup?.format !== backupFormat || backup.version !== backupVersion || !Array.isArray(backup.notes)) {
       throw new Error("Формат или версия резервной копии не поддерживается.");
     }
+    if (backup.notes.length > maxBackupNotes) {
+      throw new Error(`В одной резервной копии можно восстановить не более ${maxBackupNotes} записей.`);
+    }
     const ids = new Set();
     return backup.notes.map((note) => {
       if (!note || typeof note.id !== "string" || !note.id || ids.has(note.id)
@@ -102,6 +110,22 @@
       additions.push(addition);
     }
     return { additions, conflicts, skipped: incoming.length - additions.length };
+  }
+
+  function validateTextBatch(files) {
+    if (files.length > maxTextFiles) {
+      throw new Error(`За один раз можно импортировать не более ${maxTextFiles} файлов TXT.`);
+    }
+    let total = 0;
+    for (const file of files) {
+      if (file.size > maxTextKiB * 1024) {
+        throw new Error(`Файл «${file.name}» превышает ${maxTextKiB} КиБ. Выберите файл меньшего размера.`);
+      }
+      total += file.size;
+    }
+    if (total > maxTextBatchMiB * 1024 ** 2) {
+      throw new Error(`Общий размер выбранных TXT превышает ${maxTextBatchMiB} МиБ. Импортируйте файлы несколькими группами.`);
+    }
   }
 
   async function importText(file) {
@@ -401,6 +425,7 @@
       txtFile.value = "";
       if (!files.length) return;
       perform(async () => {
+        validateTextBatch(files);
         const imported = await Promise.all(files.map(importText));
         await addNotes(imported);
         for (const note of imported) notes.set(note.id, note);
@@ -421,6 +446,9 @@
       jsonFile.value = "";
       if (!file) return;
       perform(async () => {
+        if (file.size > maxBackupMiB * 1024 ** 2) {
+          throw new Error(`Резервная копия превышает ${maxBackupMiB} МиБ. Выберите файл JSON меньшего размера.`);
+        }
         const incoming = parseBackup(await file.text());
         const merged = await queryNotes(database, "readwrite", (store) => store.getAll(), (existing, store) => {
           const result = mergeBackup(existing, incoming);

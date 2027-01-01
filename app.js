@@ -20,7 +20,7 @@ window.addEventListener("hashchange", () => {
   window.scrollTo(0, 0);
 });
 
-const form = document.querySelector("#poster-form");
+const posterFields = document.querySelector("#poster-fields");
 const temple = document.querySelector("#temple");
 const titleField = document.querySelector("#poster-title");
 const scheduleField = document.querySelector("#schedule");
@@ -352,10 +352,12 @@ function loadArtwork() {
 }
 
 if (context) {
-  form.addEventListener("input", renderPoster);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (canDownload) downloadLink.click();
+  posterFields.addEventListener("input", renderPoster);
+  titleField.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing && canDownload) {
+      event.preventDefault();
+      downloadLink.click();
+    }
   });
   downloadLink.addEventListener("click", downloadPoster);
   downloadLink.addEventListener("keydown", (event) => {
